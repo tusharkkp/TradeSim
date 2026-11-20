@@ -4,6 +4,7 @@ from app.models.position import Position
 from app.models.order import Order
 from app.models.ledger import TransactionsLedger
 from app.models.watchlist import Watchlist, WatchlistItem
+from app.models.alert import PriceAlert, AppNotification
 
 __all__ = [
     "User",
@@ -13,4 +14,6 @@ __all__ = [
     "TransactionsLedger",
     "Watchlist",
     "WatchlistItem",
+    "PriceAlert",
+    "AppNotification",
 ]

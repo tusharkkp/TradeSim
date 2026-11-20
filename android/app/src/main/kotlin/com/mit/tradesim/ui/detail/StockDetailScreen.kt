@@ -7,7 +7,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +24,7 @@ import com.mit.tradesim.core.model.CandleItem
 import com.mit.tradesim.core.model.StockQuote
 import com.mit.tradesim.ui.components.InteractiveCandleChart
 import com.mit.tradesim.ui.components.OrderPlacementSheet
+import com.mit.tradesim.ui.components.PriceAlertDialog
 import com.mit.tradesim.ui.components.StockPriceBadge
 import com.mit.tradesim.ui.market.POPULAR_COMPANIES
 import com.mit.tradesim.ui.theme.TradingGreen
@@ -53,6 +57,11 @@ fun StockDetailScreen(
     var isCandleMode by remember { mutableStateOf(true) }
     var candles by remember { mutableStateOf<List<CandleItem>>(emptyList()) }
     var showOrderSheet by remember { mutableStateOf(false) }
+    var showPriceAlertDialog by remember { mutableStateOf(false) }
+
+    val watchlistSymbols by repository.watchlistSymbols.collectAsState()
+    val alerts by repository.alerts.collectAsState()
+    val isWatchlisted = watchlistSymbols.contains(symbol.uppercase())
 
     // Load candles when timeframe or symbol changes
     LaunchedEffect(symbol, selectedTimeframe) {
@@ -78,6 +87,25 @@ fun StockDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        scope.launch {
+                            val added = repository.toggleWatchlist(symbol)
+                            snackbarHostState.showSnackbar(if (added) "Added $symbol to Watchlist" else "Removed $symbol from Watchlist")
+                        }
+                    }) {
+                        Icon(
+                            imageVector = if (isWatchlisted) Icons.Default.Star else Icons.Default.StarBorder,
+                            contentDescription = "Watchlist",
+                            tint = if (isWatchlisted) Color(0xFFFFD700) else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(onClick = { showPriceAlertDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = "Set Price Alert",
+                            tint = Color(0xFFFFB300)
+                        )
+                    }
                     IconButton(onClick = { isCandleMode = !isCandleMode }) {
                         Icon(
                             imageVector = if (isCandleMode) Icons.Default.ShowChart else Icons.Default.BarChart,
@@ -283,6 +311,32 @@ fun StockDetailScreen(
                         } else {
                             snackbarHostState.showSnackbar("Order failed: ${res.exceptionOrNull()?.message ?: "Error"}")
                         }
+                    }
+                }
+            )
+        }
+
+        // Price Alert Dialog
+        if (showPriceAlertDialog) {
+            PriceAlertDialog(
+                symbol = symbol.uppercase(),
+                currentPrice = quote.price,
+                existingAlerts = alerts,
+                onDismiss = { showPriceAlertDialog = false },
+                onCreateAlert = { targetPrice, condition ->
+                    scope.launch {
+                        val res = repository.createPriceAlert(symbol, targetPrice, condition)
+                        if (res.isSuccess) {
+                            snackbarHostState.showSnackbar("Alert set: $symbol $condition $$targetPrice")
+                        } else {
+                            snackbarHostState.showSnackbar("Failed to set alert")
+                        }
+                    }
+                },
+                onDeleteAlert = { alertId ->
+                    scope.launch {
+                        repository.deletePriceAlert(alertId)
+                        snackbarHostState.showSnackbar("Alert deleted")
                     }
                 }
             )

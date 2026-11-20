@@ -30,3 +30,5 @@ class User(Base):
 
     account = relationship("Account", back_populates="user", uselist=False, cascade="all, delete-orphan")
     watchlists = relationship("Watchlist", back_populates="user", cascade="all, delete-orphan")
+    alerts = relationship("PriceAlert", back_populates="user", cascade="all, delete-orphan")
+    notifications = relationship("AppNotification", back_populates="user", cascade="all, delete-orphan")

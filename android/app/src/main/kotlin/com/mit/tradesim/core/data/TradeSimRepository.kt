@@ -2,11 +2,16 @@ package com.mit.tradesim.core.data
 
 import com.mit.tradesim.core.database.TradeSimDatabase
 import com.mit.tradesim.core.database.entity.AccountEntity
+import com.mit.tradesim.core.database.entity.NotificationEntity
 import com.mit.tradesim.core.database.entity.OrderEntity
 import com.mit.tradesim.core.database.entity.PositionEntity
+import com.mit.tradesim.core.database.entity.PriceAlertEntity
 import com.mit.tradesim.core.database.entity.QuoteEntity
+import com.mit.tradesim.core.database.entity.WatchlistEntity
+import com.mit.tradesim.core.model.AppNotification
 import com.mit.tradesim.core.model.Order
 import com.mit.tradesim.core.model.Portfolio
+import com.mit.tradesim.core.model.PriceAlert
 import com.mit.tradesim.core.model.StockQuote
 import com.mit.tradesim.core.network.ApiClient
 import com.mit.tradesim.core.network.StockSearchResultItem
@@ -38,6 +43,18 @@ class TradeSimRepository(
 
     private val _orders = MutableStateFlow<List<Order>>(emptyList())
     val orders: StateFlow<List<Order>> = _orders.asStateFlow()
+
+    private val _watchlistSymbols = MutableStateFlow<Set<String>>(emptySet())
+    val watchlistSymbols: StateFlow<Set<String>> = _watchlistSymbols.asStateFlow()
+
+    private val _notifications = MutableStateFlow<List<AppNotification>>(emptyList())
+    val notifications: StateFlow<List<AppNotification>> = _notifications.asStateFlow()
+
+    private val _unreadNotificationCount = MutableStateFlow(0)
+    val unreadNotificationCount: StateFlow<Int> = _unreadNotificationCount.asStateFlow()
+
+    private val _alerts = MutableStateFlow<List<PriceAlert>>(emptyList())
+    val alerts: StateFlow<List<PriceAlert>> = _alerts.asStateFlow()
 
     private val _serverAvailable = MutableStateFlow(false)
     val serverAvailable: StateFlow<Boolean> = _serverAvailable.asStateFlow()
@@ -91,6 +108,22 @@ class TradeSimRepository(
                         positions = cachedPositions.map { it.toDomainModel() }
                     )
                 }
+
+                val cachedWatchlist = db.watchlistDao().getAllWatchlistSymbols()
+                if (cachedWatchlist.isNotEmpty()) {
+                    _watchlistSymbols.value = cachedWatchlist.map { it.uppercase() }.toSet()
+                }
+
+                val cachedNotifs = db.notificationDao().getAllNotifications()
+                if (cachedNotifs.isNotEmpty()) {
+                    _notifications.value = cachedNotifs.map { it.toDomainModel() }
+                    _unreadNotificationCount.value = cachedNotifs.count { !it.is_read }
+                }
+
+                val cachedAlerts = db.priceAlertDao().getAllAlerts()
+                if (cachedAlerts.isNotEmpty()) {
+                    _alerts.value = cachedAlerts.map { it.toDomainModel() }
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -102,11 +135,15 @@ class TradeSimRepository(
             checkServer()
             refreshPortfolio()
             refreshOrders()
+            refreshWatchlist()
+            refreshNotifications()
+            refreshAlerts()
             webSocketManager.connect()
             // Subscribe to full 45+ stock catalog
             webSocketManager.subscribe(DEFAULT_WATCHLIST_SYMBOLS)
         }
     }
+
 
     suspend fun checkServer(): Boolean {
         val isHealthy = apiClient.checkHealth()
@@ -198,6 +235,112 @@ class TradeSimRepository(
             refreshOrders()
         }
         return result
+    }
+
+    // Watchlist
+    suspend fun refreshWatchlist() {
+        apiClient.getWatchlist().onSuccess { symbols ->
+            val set = symbols.map { it.uppercase() }.toSet()
+            _watchlistSymbols.value = set
+            database?.watchlistDao()?.let { dao ->
+                dao.clear()
+                dao.insertAll(symbols.map { WatchlistEntity(it.uppercase()) })
+            }
+        }
+    }
+
+    suspend fun toggleWatchlist(symbol: String): Boolean {
+        val sym = symbol.uppercase()
+        val current = _watchlistSymbols.value
+        val isNowFavorite = !current.contains(sym)
+        _watchlistSymbols.value = if (isNowFavorite) current + sym else current - sym
+
+        database?.watchlistDao()?.let { dao ->
+            if (isNowFavorite) dao.insert(WatchlistEntity(sym))
+            else dao.delete(sym)
+        }
+
+        scope.launch {
+            apiClient.toggleWatchlist(sym)
+        }
+        return isNowFavorite
+    }
+
+    fun isWatchlisted(symbol: String): Boolean {
+        return _watchlistSymbols.value.contains(symbol.uppercase())
+    }
+
+    // Notifications
+    suspend fun refreshNotifications() {
+        apiClient.getNotifications().onSuccess { res ->
+            _notifications.value = res.notifications
+            _unreadNotificationCount.value = res.unread_count
+            database?.notificationDao()?.let { dao ->
+                dao.upsertNotifications(res.notifications.map { NotificationEntity.fromDomainModel(it) })
+            }
+        }
+    }
+
+    suspend fun markNotificationAsRead(id: String) {
+        _notifications.update { list ->
+            list.map { if (it.id == id) it.copy(is_read = true) else it }
+        }
+        _unreadNotificationCount.update { (it - 1).coerceAtLeast(0) }
+        database?.notificationDao()?.markAsRead(id)
+        scope.launch {
+            apiClient.markNotificationAsRead(id)
+        }
+    }
+
+    suspend fun markAllNotificationsAsRead() {
+        _notifications.update { list -> list.map { it.copy(is_read = true) } }
+        _unreadNotificationCount.value = 0
+        database?.notificationDao()?.markAllAsRead()
+        scope.launch {
+            apiClient.markAllNotificationsAsRead()
+        }
+    }
+
+    // Alerts
+    suspend fun refreshAlerts() {
+        apiClient.getAlerts().onSuccess { list ->
+            _alerts.value = list
+            database?.priceAlertDao()?.let { dao ->
+                dao.clear()
+                dao.upsertAlerts(list.map { PriceAlertEntity.fromDomainModel(it) })
+            }
+        }
+    }
+
+    suspend fun createPriceAlert(symbol: String, targetPrice: Double, condition: String): Result<PriceAlert> {
+        val result = apiClient.createAlert(symbol, targetPrice, condition)
+        result.onSuccess { alert ->
+            _alerts.update { listOf(alert) + it }
+            database?.priceAlertDao()?.upsertAlert(PriceAlertEntity.fromDomainModel(alert))
+        }
+        return result
+    }
+
+    suspend fun deletePriceAlert(alertId: String): Result<Boolean> {
+        val result = apiClient.deleteAlert(alertId)
+        if (result.isSuccess) {
+            _alerts.update { list -> list.filterNot { it.id == alertId } }
+            database?.priceAlertDao()?.deleteAlert(alertId)
+        }
+        return result
+    }
+
+    // Screener
+    suspend fun fetchScreener(category: String): List<StockQuote> {
+        val res = apiClient.getScreener(category)
+        val list = res.getOrDefault(emptyList())
+        if (list.isNotEmpty()) {
+            _quotes.update { current ->
+                current + list.associateBy { it.symbol.uppercase() }
+            }
+            webSocketManager.subscribe(list.map { it.symbol.uppercase() })
+        }
+        return list
     }
 
     private fun recalculatePortfolioValuation(quote: StockQuote) {

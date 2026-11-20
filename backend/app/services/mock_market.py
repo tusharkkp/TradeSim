@@ -133,6 +133,16 @@ class MockMarketWorker:
                 await set_quote(symbol, payload)
                 await publish_tick(symbol, payload)
 
+                # Evaluate active price alerts and pending limit orders against current tick
+                try:
+                    from decimal import Decimal
+                    from app.core.database import async_session_maker
+                    from app.services.simulation_engine import SimulationEngine
+                    async with async_session_maker() as session:
+                        await SimulationEngine.evaluate_market_triggers(session, symbol, Decimal(f"{new_price:.2f}"))
+                except Exception as trigger_err:
+                    logger.debug(f"Trigger check non-critical notice: {trigger_err}")
+
                 # Simulate active market ticks (100ms - 350ms)
                 await asyncio.sleep(random.uniform(0.1, 0.35))
 

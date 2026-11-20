@@ -447,5 +447,148 @@ class SimulationEngine:
         await session.refresh(order)
         return order
 
+    @staticmethod
+    async def evaluate_market_triggers(session: AsyncSession, symbol: str, current_price: Decimal):
+        """
+        Evaluates active price alerts and pending limit/stop-loss orders for symbol against current_price.
+        Generates app notifications for executed orders and triggered alerts.
+        """
+        from app.models.alert import PriceAlert, AppNotification
+        now = datetime.now(timezone.utc)
+
+        # 1. Evaluate Price Alerts
+        alert_stmt = select(PriceAlert).where(
+            PriceAlert.symbol == symbol,
+            PriceAlert.is_triggered == False,
+        )
+        alerts = (await session.execute(alert_stmt)).scalars().all()
+        for alert in alerts:
+            is_hit = False
+            if alert.condition == "ABOVE" and current_price >= alert.target_price:
+                is_hit = True
+            elif alert.condition == "BELOW" and current_price <= alert.target_price:
+                is_hit = True
+
+            if is_hit:
+                alert.is_triggered = True
+                alert.triggered_at = now
+                notif = AppNotification(
+                    user_id=alert.user_id,
+                    title=f"Price Alert: {symbol}",
+                    message=f"{symbol} crossed {alert.condition} ${alert.target_price:.2f}! (Current: ${current_price:.2f})",
+                    notification_type="PRICE_ALERT",
+                    symbol=symbol,
+                )
+                session.add(notif)
+
+        # 2. Evaluate Pending Limit & Stop-Loss Orders
+        order_stmt = select(Order).where(
+            Order.symbol == symbol,
+            Order.status == "PENDING",
+        )
+        pending_orders = (await session.execute(order_stmt)).scalars().all()
+        for order in pending_orders:
+            should_fill = False
+            if order.order_type == "LIMIT":
+                if order.side == "BUY" and current_price <= order.target_price:
+                    should_fill = True
+                elif order.side == "SELL" and current_price >= order.target_price:
+                    should_fill = True
+            elif order.order_type == "STOP_LOSS":
+                if order.side == "SELL" and current_price <= order.target_price:
+                    should_fill = True
+
+            if should_fill:
+                acct_stmt = select(Account).where(Account.id == order.account_id).with_for_update()
+                account_locked = (await session.execute(acct_stmt)).scalar_one_or_none()
+                if not account_locked:
+                    continue
+
+                total_cost = (current_price * order.quantity).quantize(Decimal("0.0001"))
+                if order.side == "BUY":
+                    if account_locked.cash_balance < total_cost:
+                        continue
+                    account_locked.cash_balance -= total_cost
+                    pos_stmt = select(Position).where(
+                        Position.account_id == account_locked.id, Position.symbol == symbol
+                    ).with_for_update()
+                    pos = (await session.execute(pos_stmt)).scalar_one_or_none()
+                    if pos:
+                        total_existing = pos.shares * pos.average_entry_price
+                        new_shares = pos.shares + order.quantity
+                        pos.average_entry_price = ((total_existing + total_cost) / new_shares).quantize(Decimal("0.0001"))
+                        pos.shares = new_shares
+                    else:
+                        pos = Position(
+                            account_id=account_locked.id,
+                            symbol=symbol,
+                            shares=order.quantity,
+                            average_entry_price=current_price,
+                        )
+                        session.add(pos)
+
+                    order.status = "FILLED"
+                    order.executed_price = current_price
+                    order.executed_quantity = order.quantity
+                    order.executed_at = now
+
+                    ledger = TransactionsLedger(
+                        account_id=account_locked.id,
+                        order_id=order.id,
+                        transaction_type="STOCK_BUY",
+                        amount=-total_cost,
+                        balance_after=account_locked.cash_balance,
+                        description=f"Limit Buy filled: {order.quantity} shares of {symbol} @ ${current_price}",
+                    )
+                    session.add(ledger)
+
+                    notif = AppNotification(
+                        user_id=account_locked.user_id,
+                        title=f"Order Filled: BUY {symbol}",
+                        message=f"Your {order.order_type} order to buy {order.quantity} {symbol} filled @ ${current_price:.2f}",
+                        notification_type="ORDER_FILL",
+                        symbol=symbol,
+                    )
+                    session.add(notif)
+
+                elif order.side == "SELL":
+                    pos_stmt = select(Position).where(
+                        Position.account_id == account_locked.id, Position.symbol == symbol
+                    ).with_for_update()
+                    pos = (await session.execute(pos_stmt)).scalar_one_or_none()
+                    if not pos or pos.shares < order.quantity:
+                        continue
+                    account_locked.cash_balance += total_cost
+                    pos.shares -= order.quantity
+                    if pos.shares == Decimal("0"):
+                        await session.delete(pos)
+
+                    order.status = "FILLED"
+                    order.executed_price = current_price
+                    order.executed_quantity = order.quantity
+                    order.executed_at = now
+
+                    ledger = TransactionsLedger(
+                        account_id=account_locked.id,
+                        order_id=order.id,
+                        transaction_type="STOCK_SELL",
+                        amount=total_cost,
+                        balance_after=account_locked.cash_balance,
+                        description=f"{order.order_type} filled: Sold {order.quantity} shares of {symbol} @ ${current_price}",
+                    )
+                    session.add(ledger)
+
+                    notif = AppNotification(
+                        user_id=account_locked.user_id,
+                        title=f"Order Filled: SELL {symbol}",
+                        message=f"Your {order.order_type} order to sell {order.quantity} {symbol} filled @ ${current_price:.2f}",
+                        notification_type="ORDER_FILL",
+                        symbol=symbol,
+                    )
+                    session.add(notif)
+
+        await session.commit()
+
 
 simulation_engine = SimulationEngine()
+

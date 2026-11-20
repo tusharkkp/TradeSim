@@ -64,6 +64,63 @@ POPULAR_STOCKS = [
 ]
 
 
+SECTOR_MAP = {
+    "TECH": {"AAPL", "MSFT", "GOOGL", "NVDA", "META", "AMD", "INTC", "CRM", "ADBE", "ORCL", "ARM", "PLTR", "QCOM", "AVGO", "CRWD"},
+    "FINANCE": {"JPM", "V", "MA", "PYPL", "COIN", "BRK.B"},
+    "CONSUMER": {"AMZN", "TSLA", "NFLX", "DIS", "WMT", "COST", "NKE", "SBUX", "UBER", "SPOT"},
+}
+
+
+@router.get("/screener", response_model=List[StockQuoteResponse])
+async def get_market_screener(category: str = "ALL"):
+    """
+    Returns market quotes sorted and filtered by screener category:
+    ALL, GAINERS, LOSERS, ACTIVE, TECH, FINANCE, CONSUMER
+    """
+    cat = category.upper()
+    quotes: List[StockQuoteResponse] = []
+
+    for item in POPULAR_STOCKS:
+        sym = item["symbol"]
+        if cat in SECTOR_MAP and sym not in SECTOR_MAP[cat]:
+            continue
+
+        raw = await get_quote(sym)
+        if raw and "price" in raw:
+            p = Decimal(str(raw["price"]))
+            ch = Decimal(str(raw.get("change", "0.00")))
+            ch_pct = Decimal(str(raw.get("change_percent", "0.00")))
+            v = int(raw.get("volume", 1000000))
+            ts = int(raw.get("timestamp", int(time.time() * 1000)))
+        else:
+            base = mock_market_worker.prices.get(sym, get_deterministic_base_price(sym))
+            p = Decimal(f"{base:.2f}")
+            ch = Decimal("0.00")
+            ch_pct = Decimal("0.00")
+            v = 1000000
+            ts = int(time.time() * 1000)
+
+        quotes.append(
+            StockQuoteResponse(
+                symbol=sym,
+                price=p,
+                change=ch,
+                change_percent=ch_pct,
+                volume=v,
+                timestamp=ts,
+            )
+        )
+
+    if cat == "GAINERS":
+        quotes.sort(key=lambda q: q.change_percent, reverse=True)
+    elif cat == "LOSERS":
+        quotes.sort(key=lambda q: q.change_percent)
+    elif cat == "ACTIVE":
+        quotes.sort(key=lambda q: q.volume or 0, reverse=True)
+
+    return quotes
+
+
 @router.get("/quote/{symbol}", response_model=StockQuoteResponse)
 async def get_stock_quote(symbol: str):
     """

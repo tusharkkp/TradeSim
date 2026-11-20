@@ -5,17 +5,31 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.mit.tradesim.core.database.dao.AccountDao
+import com.mit.tradesim.core.database.dao.NotificationDao
 import com.mit.tradesim.core.database.dao.OrderDao
 import com.mit.tradesim.core.database.dao.PositionDao
+import com.mit.tradesim.core.database.dao.PriceAlertDao
 import com.mit.tradesim.core.database.dao.QuoteDao
+import com.mit.tradesim.core.database.dao.WatchlistDao
 import com.mit.tradesim.core.database.entity.AccountEntity
+import com.mit.tradesim.core.database.entity.NotificationEntity
 import com.mit.tradesim.core.database.entity.OrderEntity
 import com.mit.tradesim.core.database.entity.PositionEntity
+import com.mit.tradesim.core.database.entity.PriceAlertEntity
 import com.mit.tradesim.core.database.entity.QuoteEntity
+import com.mit.tradesim.core.database.entity.WatchlistEntity
 
 @Database(
-    entities = [QuoteEntity::class, PositionEntity::class, OrderEntity::class, AccountEntity::class],
-    version = 1,
+    entities = [
+        QuoteEntity::class,
+        PositionEntity::class,
+        OrderEntity::class,
+        AccountEntity::class,
+        WatchlistEntity::class,
+        PriceAlertEntity::class,
+        NotificationEntity::class
+    ],
+    version = 2,
     exportSchema = false
 )
 abstract class TradeSimDatabase : RoomDatabase() {
@@ -23,6 +37,9 @@ abstract class TradeSimDatabase : RoomDatabase() {
     abstract fun positionDao(): PositionDao
     abstract fun orderDao(): OrderDao
     abstract fun accountDao(): AccountDao
+    abstract fun watchlistDao(): WatchlistDao
+    abstract fun priceAlertDao(): PriceAlertDao
+    abstract fun notificationDao(): NotificationDao
 
     companion object {
         @Volatile

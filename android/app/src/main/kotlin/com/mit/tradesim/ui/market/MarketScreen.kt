@@ -1,15 +1,20 @@
 package com.mit.tradesim.ui.market
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
@@ -18,12 +23,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
 import com.mit.tradesim.core.model.StockQuote
 import com.mit.tradesim.core.network.StockSearchResultItem
 import com.mit.tradesim.ui.components.MiniSparkline
+import com.mit.tradesim.ui.components.NotificationCenterSheet
 import com.mit.tradesim.ui.components.OrderPlacementSheet
 import com.mit.tradesim.ui.components.ServerConfigDialog
 import com.mit.tradesim.ui.components.StockPriceBadge
@@ -77,6 +84,9 @@ val POPULAR_COMPANIES = mapOf(
     "SMCI" to "Super Micro Computer"
 )
 
+val TECH_SYMBOLS = setOf("AAPL", "MSFT", "GOOGL", "NVDA", "META", "AMD", "INTC", "CRM", "ADBE", "ORCL", "ARM", "PLTR", "QCOM", "AVGO", "CRWD", "PANW", "SMCI")
+val FINANCE_SYMBOLS = setOf("JPM", "V", "MA", "PYPL", "COIN", "BRK.B")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MarketScreen(
@@ -87,12 +97,18 @@ fun MarketScreen(
     val quotes by repository.quotes.collectAsState()
     val portfolio by repository.portfolio.collectAsState()
     val isConnected by repository.webSocketManager.isConnected.collectAsState()
+    val watchlistSymbols by repository.watchlistSymbols.collectAsState()
+    val notifications by repository.notifications.collectAsState()
+    val unreadCount by repository.unreadNotificationCount.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<StockSearchResultItem>>(emptyList()) }
+    var selectedCategory by remember { mutableStateOf("ALL") }
     var selectedQuoteForOrder by remember { mutableStateOf<StockQuote?>(null) }
     var showServerConfig by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+
     val authUser by com.mit.tradesim.core.auth.AuthManager.currentUser.collectAsState()
     val isDevMode by com.mit.tradesim.core.auth.AuthManager.isDevMode.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -122,7 +138,7 @@ fun MarketScreen(
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("TradeSim Market", fontWeight = FontWeight.Bold)
+                        Text("TradeSim", fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
                             imageVector = if (isConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
@@ -133,6 +149,28 @@ fun MarketScreen(
                     }
                 },
                 actions = {
+                    // Notification Center Bell Icon with Unread Badge
+                    IconButton(onClick = { showNotificationsSheet = true }) {
+                        BadgedBox(
+                            badge = {
+                                if (unreadCount > 0) {
+                                    Badge(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = Color.White
+                                    ) {
+                                        Text("$unreadCount")
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.Notifications,
+                                contentDescription = "Notifications",
+                                tint = if (unreadCount > 0) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
                     IconButton(onClick = { showAuthDialog = true }) {
                         Icon(
                             imageVector = Icons.Default.AccountCircle,
@@ -170,11 +208,75 @@ fun MarketScreen(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = 4.dp)
             )
 
+            // Market Screener Filter Chips
+            if (searchQuery.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedCategory == "ALL",
+                        onClick = { selectedCategory = "ALL" },
+                        label = { Text("All") }
+                    )
+                    FilterChip(
+                        selected = selectedCategory == "WATCHLIST",
+                        onClick = { selectedCategory = "WATCHLIST" },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Star,
+                                contentDescription = null,
+                                tint = Color(0xFFFFD700),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("Watchlist (${watchlistSymbols.size})") }
+                    )
+                    FilterChip(
+                        selected = selectedCategory == "GAINERS",
+                        onClick = { selectedCategory = "GAINERS" },
+                        leadingIcon = { Text("🚀", fontSize = 12.sp) },
+                        label = { Text("Top Gainers") }
+                    )
+                    FilterChip(
+                        selected = selectedCategory == "LOSERS",
+                        onClick = { selectedCategory = "LOSERS" },
+                        leadingIcon = { Text("📉", fontSize = 12.sp) },
+                        label = { Text("Top Losers") }
+                    )
+                    FilterChip(
+                        selected = selectedCategory == "ACTIVE",
+                        onClick = { selectedCategory = "ACTIVE" },
+                        leadingIcon = { Text("🔥", fontSize = 12.sp) },
+                        label = { Text("Most Active") }
+                    )
+                    FilterChip(
+                        selected = selectedCategory == "TECH",
+                        onClick = { selectedCategory = "TECH" },
+                        label = { Text("Tech") }
+                    )
+                    FilterChip(
+                        selected = selectedCategory == "FINANCE",
+                        onClick = { selectedCategory = "FINANCE" },
+                        label = { Text("Finance") }
+                    )
+                }
+            }
+
             // Stock List resolution
-            val displayItems: List<Pair<String, String>> = remember(searchQuery, searchResults, quotes) {
+            val displayItems: List<Pair<String, String>> = remember(
+                searchQuery,
+                searchResults,
+                quotes,
+                selectedCategory,
+                watchlistSymbols
+            ) {
                 val q = searchQuery.trim()
                 if (q.isNotEmpty()) {
                     if (searchResults.isNotEmpty()) {
@@ -191,66 +293,151 @@ fun MarketScreen(
                         }
                     }
                 } else {
-                    POPULAR_COMPANIES.map { it.key to it.value }
+                    val baseList = when (selectedCategory) {
+                        "WATCHLIST" -> POPULAR_COMPANIES.filter { watchlistSymbols.contains(it.key) }.toList()
+                        "TECH" -> POPULAR_COMPANIES.filter { TECH_SYMBOLS.contains(it.key) }.toList()
+                        "FINANCE" -> POPULAR_COMPANIES.filter { FINANCE_SYMBOLS.contains(it.key) }.toList()
+                        else -> POPULAR_COMPANIES.toList()
+                    }
+
+                    when (selectedCategory) {
+                        "GAINERS" -> baseList.sortedByDescending { (sym, _) -> quotes[sym]?.change_percent ?: 0.0 }
+                        "LOSERS" -> baseList.sortedBy { (sym, _) -> quotes[sym]?.change_percent ?: 0.0 }
+                        "ACTIVE" -> baseList.sortedByDescending { (sym, _) -> quotes[sym]?.volume ?: 0 }
+                        else -> baseList
+                    }
                 }
             }
 
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 8.dp)
-            ) {
-                items(displayItems, key = { it.first }) { (symbol, companyName) ->
-                    val quote = quotes[symbol] ?: StockQuote(
-                        symbol = symbol,
-                        price = 195.0,
-                        change = 0.0,
-                        change_percent = 0.0
-                    )
+            if (selectedCategory == "WATCHLIST" && searchQuery.isEmpty() && displayItems.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Default.StarBorder,
+                            contentDescription = null,
+                            tint = Color(0xFFFFD700),
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Your Watchlist is Empty",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Tap the star icon on any stock card to add it to your personal watchlist for fast access.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    items(displayItems, key = { it.first }) { (symbol, companyName) ->
+                        val quote = quotes[symbol] ?: StockQuote(
+                            symbol = symbol,
+                            price = 195.0,
+                            change = 0.0,
+                            change_percent = 0.0
+                        )
+                        val isFav = watchlistSymbols.contains(symbol.uppercase())
 
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                scope.launch {
-                                    repository.fetchQuote(symbol)
-                                }
-                                onStockClick(symbol)
-                            }
-                    ) {
-                        Row(
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .clickable {
+                                    scope.launch {
+                                        repository.fetchQuote(symbol)
+                                    }
+                                    onStockClick(symbol)
+                                }
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = symbol,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Star Button
+                                IconButton(
+                                    onClick = {
+                                        scope.launch {
+                                            val added = repository.toggleWatchlist(symbol)
+                                            snackbarHostState.showSnackbar(
+                                                if (added) "Added $symbol to Watchlist" else "Removed $symbol from Watchlist"
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
+                                        contentDescription = "Watchlist",
+                                        tint = if (isFav) Color(0xFFFFD700) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(6.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = symbol,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 17.sp
+                                    )
+                                    Text(
+                                        text = companyName,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 12.sp,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                MiniSparkline(
+                                    isPositive = quote.change_percent >= 0,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
                                 )
-                                Text(
-                                    text = companyName,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 13.sp
+
+                                StockPriceBadge(
+                                    price = quote.price,
+                                    changePercent = quote.change_percent
                                 )
                             }
-
-                            MiniSparkline(
-                                isPositive = quote.change_percent >= 0,
-                                modifier = Modifier.padding(horizontal = 8.dp)
-                            )
-
-                            StockPriceBadge(
-                                price = quote.price,
-                                changePercent = quote.change_percent
-                            )
                         }
                     }
                 }
             }
+        }
+
+        // Notification Center Sheet
+        if (showNotificationsSheet) {
+            NotificationCenterSheet(
+                notifications = notifications,
+                unreadCount = unreadCount,
+                onDismiss = { showNotificationsSheet = false },
+                onMarkAsRead = { id ->
+                    scope.launch { repository.markNotificationAsRead(id) }
+                },
+                onMarkAllAsRead = {
+                    scope.launch { repository.markAllNotificationsAsRead() }
+                },
+                onNavigateToStock = { sym ->
+                    onStockClick(sym)
+                }
+            )
         }
 
         // Order Placement Bottom Sheet
@@ -301,6 +488,9 @@ fun MarketScreen(
                     scope.launch {
                         repository.refreshPortfolio()
                         repository.refreshOrders()
+                        repository.refreshWatchlist()
+                        repository.refreshNotifications()
+                        repository.refreshAlerts()
                         snackbarHostState.showSnackbar("Authenticated successfully")
                     }
                 }

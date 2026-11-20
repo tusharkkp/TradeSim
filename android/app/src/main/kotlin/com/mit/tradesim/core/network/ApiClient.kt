@@ -207,4 +207,186 @@ class ApiClient(
             Result.failure(e)
         }
     }
+
+    // Watchlist API
+    suspend fun getWatchlist(): Result<List<String>> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/watchlist")
+                .header("Authorization", authHeader)
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val body = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val res = json.decodeFromString<com.mit.tradesim.core.model.WatchlistResponse>(body)
+                Result.success(res.symbols)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleWatchlist(symbol: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/watchlist/${symbol.uppercase()}")
+                .header("Authorization", authHeader)
+                .post("{}".toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val body = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val res = json.decodeFromString<com.mit.tradesim.core.model.WatchlistToggleResponse>(body)
+                Result.success(res.is_favorite)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun checkWatchlist(symbol: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/watchlist/check/${symbol.uppercase()}")
+                .header("Authorization", authHeader)
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val body = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val res = json.decodeFromString<com.mit.tradesim.core.model.WatchlistStatusResponse>(body)
+                Result.success(res.is_favorite)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // Screener API
+    suspend fun getScreener(category: String = "ALL"): Result<List<StockQuote>> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/market/screener?category=${category.uppercase()}")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val body = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val quotes = json.decodeFromString<List<StockQuote>>(body)
+                Result.success(quotes)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // Price Alerts API
+    suspend fun getAlerts(): Result<List<com.mit.tradesim.core.model.PriceAlert>> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/alerts")
+                .header("Authorization", authHeader)
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val body = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val alerts = json.decodeFromString<List<com.mit.tradesim.core.model.PriceAlert>>(body)
+                Result.success(alerts)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createAlert(symbol: String, targetPrice: Double, condition: String = "ABOVE"): Result<com.mit.tradesim.core.model.PriceAlert> = withContext(Dispatchers.IO) {
+        try {
+            val payload = """
+                {
+                    "symbol": "${symbol.uppercase()}",
+                    "target_price": $targetPrice,
+                    "condition": "${condition.uppercase()}"
+                }
+            """.trimIndent()
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/alerts")
+                .header("Authorization", authHeader)
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val body = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val alert = json.decodeFromString<com.mit.tradesim.core.model.PriceAlert>(body)
+                Result.success(alert)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAlert(alertId: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/alerts/$alertId")
+                .header("Authorization", authHeader)
+                .delete()
+                .build()
+            client.newCall(request).execute().use { response ->
+                Result.success(response.isSuccessful)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // Notifications API
+    suspend fun getNotifications(): Result<com.mit.tradesim.core.model.NotificationListResponse> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/notifications")
+                .header("Authorization", authHeader)
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val body = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val res = json.decodeFromString<com.mit.tradesim.core.model.NotificationListResponse>(body)
+                Result.success(res)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markNotificationAsRead(notificationId: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/notifications/$notificationId/read")
+                .header("Authorization", authHeader)
+                .post("{}".toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                Result.success(response.isSuccessful)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markAllNotificationsAsRead(): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/notifications/read-all")
+                .header("Authorization", authHeader)
+                .post("{}".toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                Result.success(response.isSuccessful)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
+
