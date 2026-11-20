@@ -18,8 +18,8 @@ class MainActivity : ComponentActivity() {
         // Initialize dynamic network config for physical device Wi-Fi connection
         NetworkConfig.init(applicationContext)
 
-        // Initialize Firebase Auth Manager
-        com.mit.tradesim.core.auth.AuthManager.init()
+        // Initialize Firebase Auth Manager with persistent context
+        com.mit.tradesim.core.auth.AuthManager.init(applicationContext)
 
         enableEdgeToEdge()
         setContent {

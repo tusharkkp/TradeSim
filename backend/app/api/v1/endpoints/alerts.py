@@ -46,6 +46,35 @@ async def create_price_alert(
         condition=request.condition.upper(),
         is_triggered=False,
     )
+
+    # Immediately check against current price
+    from datetime import datetime, timezone
+    from decimal import Decimal
+    from app.core.redis import get_quote
+    from app.models.alert import AppNotification
+
+    quote = await get_quote(symbol)
+    if quote and "price" in quote:
+        curr_price = Decimal(str(quote["price"]))
+        now = datetime.now(timezone.utc)
+        is_hit = False
+        if request.condition.upper() == "ABOVE" and curr_price >= request.target_price:
+            is_hit = True
+        elif request.condition.upper() == "BELOW" and curr_price <= request.target_price:
+            is_hit = True
+
+        if is_hit:
+            alert.is_triggered = True
+            alert.triggered_at = now
+            notif = AppNotification(
+                user_id=user.id,
+                title=f"Price Alert: {symbol}",
+                message=f"{symbol} reached {alert.condition} ${alert.target_price:.2f}! Current: ${curr_price:.2f}",
+                notification_type="PRICE_ALERT",
+                symbol=symbol,
+            )
+            db.add(notif)
+
     db.add(alert)
     await db.commit()
     await db.refresh(alert)

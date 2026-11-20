@@ -31,7 +31,7 @@ val DEFAULT_WATCHLIST_SYMBOLS = listOf(
 class TradeSimRepository(
     private val apiClient: ApiClient = ApiClient(),
     val webSocketManager: WebSocketManager = WebSocketManager(),
-    private val database: TradeSimDatabase? = null
+    val database: TradeSimDatabase? = null
 ) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -55,6 +55,9 @@ class TradeSimRepository(
 
     private val _alerts = MutableStateFlow<List<PriceAlert>>(emptyList())
     val alerts: StateFlow<List<PriceAlert>> = _alerts.asStateFlow()
+
+    private val _notificationEvents = MutableSharedFlow<AppNotification>(extraBufferCapacity = 20)
+    val notificationEvents: SharedFlow<AppNotification> = _notificationEvents.asSharedFlow()
 
     private val _serverAvailable = MutableStateFlow(false)
     val serverAvailable: StateFlow<Boolean> = _serverAvailable.asStateFlow()
@@ -142,6 +145,16 @@ class TradeSimRepository(
             // Subscribe to full 45+ stock catalog
             webSocketManager.subscribe(DEFAULT_WATCHLIST_SYMBOLS)
         }
+
+        // Periodic background poll for live notifications, executed limit orders, and price alert triggers
+        scope.launch {
+            while (isActive) {
+                delay(3000)
+                try {
+                    refreshNotifications()
+                } catch (ignored: Exception) {}
+            }
+        }
     }
 
 
@@ -216,6 +229,7 @@ class TradeSimRepository(
         if (result.isSuccess) {
             refreshPortfolio()
             refreshOrders()
+            refreshNotifications()
         }
         return result
     }
@@ -224,6 +238,7 @@ class TradeSimRepository(
         val result = apiClient.cancelOrder(orderId)
         if (result.isSuccess) {
             refreshOrders()
+            refreshNotifications()
         }
         return result
     }
@@ -273,10 +288,17 @@ class TradeSimRepository(
     // Notifications
     suspend fun refreshNotifications() {
         apiClient.getNotifications().onSuccess { res ->
+            val prevIds = _notifications.value.map { it.id }.toSet()
+            val newUnread = res.notifications.filter { !it.is_read && !prevIds.contains(it.id) }
+
             _notifications.value = res.notifications
             _unreadNotificationCount.value = res.unread_count
             database?.notificationDao()?.let { dao ->
                 dao.upsertNotifications(res.notifications.map { NotificationEntity.fromDomainModel(it) })
+            }
+
+            for (notif in newUnread) {
+                _notificationEvents.tryEmit(notif)
             }
         }
     }
@@ -317,6 +339,7 @@ class TradeSimRepository(
         result.onSuccess { alert ->
             _alerts.update { listOf(alert) + it }
             database?.priceAlertDao()?.upsertAlert(PriceAlertEntity.fromDomainModel(alert))
+            refreshNotifications()
         }
         return result
     }

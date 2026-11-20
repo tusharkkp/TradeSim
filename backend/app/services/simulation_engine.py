@@ -9,6 +9,7 @@ from app.models.account import Account
 from app.models.position import Position
 from app.models.order import Order
 from app.models.ledger import TransactionsLedger
+from app.models.alert import AppNotification
 from app.core.redis import get_quote
 
 
@@ -237,6 +238,15 @@ class SimulationEngine:
             )
             session.add(ledger)
 
+            notif = AppNotification(
+                user_id=account_locked.user_id,
+                title=f"Order Executed: BUY {symbol}",
+                message=f"Bought {quantity} shares of {symbol} @ ${execution_price} (MARKET)",
+                notification_type="ORDER_FILL",
+                symbol=symbol,
+            )
+            session.add(notif)
+
         elif side == "SELL":
             pos_stmt = select(Position).where(
                 Position.account_id == account_locked.id, Position.symbol == symbol
@@ -281,6 +291,15 @@ class SimulationEngine:
             )
             session.add(ledger)
 
+            notif = AppNotification(
+                user_id=account_locked.user_id,
+                title=f"Order Executed: SELL {symbol}",
+                message=f"Sold {quantity} shares of {symbol} @ ${execution_price} (MARKET)",
+                notification_type="ORDER_FILL",
+                symbol=symbol,
+            )
+            session.add(notif)
+
         await session.commit()
         await session.refresh(order)
         return order
@@ -296,6 +315,14 @@ class SimulationEngine:
 
         order.status = "CANCELLED"
         order.cancelled_at = datetime.now(timezone.utc)
+        notif = AppNotification(
+            user_id=account.user_id,
+            title=f"Order Cancelled: {order.symbol}",
+            message=f"Cancelled {order.order_type} {order.side} for {order.quantity} shares of {order.symbol}",
+            notification_type="ORDER_CANCEL",
+            symbol=order.symbol,
+        )
+        session.add(notif)
         await session.commit()
         await session.refresh(order)
         return order
@@ -394,6 +421,15 @@ class SimulationEngine:
             )
             session.add(ledger)
 
+            notif = AppNotification(
+                user_id=account_locked.user_id,
+                title=f"Order Executed: BUY {symbol}",
+                message=f"Bought {quantity} shares of {symbol} @ ${execution_price} (MARKET)",
+                notification_type="ORDER_FILL",
+                symbol=symbol,
+            )
+            session.add(notif)
+
         elif side == "SELL":
             # Verify user has enough shares
             pos_stmt = select(Position).where(
@@ -442,6 +478,15 @@ class SimulationEngine:
                 description=f"Sold {quantity} shares of {symbol} @ ${execution_price}",
             )
             session.add(ledger)
+
+            notif = AppNotification(
+                user_id=account_locked.user_id,
+                title=f"Order Executed: SELL {symbol}",
+                message=f"Sold {quantity} shares of {symbol} @ ${execution_price} (MARKET)",
+                notification_type="ORDER_FILL",
+                symbol=symbol,
+            )
+            session.add(notif)
 
         await session.commit()
         await session.refresh(order)

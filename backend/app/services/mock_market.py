@@ -105,14 +105,36 @@ class MockMarketWorker:
             }
             await set_quote(symbol, payload)
 
+        tick_count = 0
+        cached_trigger_symbols = set()
+
         while self.running:
             try:
-                # Pick a random ticker to fluctuate
-                symbol = random.choice(list(self.prices.keys()))
-                curr_price = self.prices[symbol]
+                tick_count += 1
+                # Periodically refresh symbols with active alerts or pending orders to prioritize
+                if tick_count % 15 == 0:
+                    try:
+                        from app.core.database import async_session_maker
+                        from sqlalchemy import select
+                        from app.models.alert import PriceAlert
+                        from app.models.order import Order
+                        async with async_session_maker() as session:
+                            a_syms = (await session.execute(select(PriceAlert.symbol).where(PriceAlert.is_triggered == False))).scalars().all()
+                            o_syms = (await session.execute(select(Order.symbol).where(Order.status == "PENDING"))).scalars().all()
+                            cached_trigger_symbols = set(a_syms) | set(o_syms)
+                    except Exception:
+                        pass
 
-                # Random price walk (-0.3% to +0.3%)
-                percent_change = random.uniform(-0.003, 0.003)
+                # Pick ticker to fluctuate (prioritize active alert/order symbols 50% of the time)
+                if cached_trigger_symbols and random.random() < 0.5:
+                    symbol = random.choice(list(cached_trigger_symbols))
+                else:
+                    symbol = random.choice(list(self.prices.keys()))
+
+                curr_price = self.prices.get(symbol, 100.0)
+
+                # Random price walk (-0.4% to +0.4%)
+                percent_change = random.uniform(-0.004, 0.004)
                 new_price = round(curr_price * (1.0 + percent_change), 2)
                 self.prices[symbol] = new_price
 

@@ -68,6 +68,13 @@ fun StockDetailScreen(
         candles = repository.getCandles(symbol, selectedTimeframe)
     }
 
+    // Real-time Notification Banner Collector
+    LaunchedEffect(Unit) {
+        repository.notificationEvents.collect { notif ->
+            snackbarHostState.showSnackbar("🔔 ${notif.title}: ${notif.message}")
+        }
+    }
+
     val ownedPosition = portfolio?.positions?.find { it.symbol.equals(symbol, ignoreCase = true) }
     val availableCash = portfolio?.cash_balance ?: 100000.0
 

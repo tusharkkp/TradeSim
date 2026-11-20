@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mit.tradesim.core.auth.AuthManager
 import com.mit.tradesim.core.data.TradeSimRepository
 import com.mit.tradesim.ui.theme.TradingGreen
 import com.mit.tradesim.ui.theme.TradingRed
@@ -35,10 +38,17 @@ fun PortfolioScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showResetDialog by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
     var selectedQuoteForSell by remember { mutableStateOf<Pair<com.mit.tradesim.core.model.StockQuote, Double>?>(null) }
+
+    val userName by AuthManager.userName.collectAsState()
+    val userEmail by AuthManager.userEmail.collectAsState()
 
     LaunchedEffect(Unit) {
         repository.refreshPortfolio()
+        repository.notificationEvents.collect { notif ->
+            snackbarHostState.showSnackbar("🔔 ${notif.title}: ${notif.message}")
+        }
     }
 
     val netWorth = portfolio?.total_portfolio_value ?: 100000.0
@@ -57,6 +67,13 @@ fun PortfolioScreen(
                     IconButton(onClick = { scope.launch { repository.refreshPortfolio() } }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                     }
+                    IconButton(onClick = { showSignOutConfirm = true }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = "Sign Out",
+                            tint = TradingRed
+                        )
+                    }
                 }
             )
         },
@@ -68,6 +85,47 @@ fun PortfolioScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            // User Profile Header Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = null,
+                        tint = TradingGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = userName,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "• $userEmail",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                }
+
+                TextButton(
+                    onClick = { showSignOutConfirm = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text("Sign Out", color = TradingRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
             // Net Worth Hero Card
             Card(
                 colors = CardDefaults.cardColors(
@@ -248,6 +306,31 @@ fun PortfolioScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showResetDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        // Sign Out Confirmation Dialog
+        if (showSignOutConfirm) {
+            AlertDialog(
+                onDismissRequest = { showSignOutConfirm = false },
+                title = { Text("Sign Out of TradeSim?") },
+                text = { Text("You are signed in as $userName ($userEmail). Signing out will end your session and return to profile setup.") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showSignOutConfirm = false
+                            AuthManager.signOut(repository.database)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = TradingRed)
+                    ) {
+                        Text("Sign Out")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSignOutConfirm = false }) {
                         Text("Cancel")
                     }
                 }

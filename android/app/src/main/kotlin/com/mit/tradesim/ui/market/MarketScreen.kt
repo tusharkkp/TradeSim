@@ -116,6 +116,13 @@ fun MarketScreen(
 
     val availableCash = portfolio?.cash_balance ?: 100000.0
 
+    // Real-time Notification Banner Collector
+    LaunchedEffect(Unit) {
+        repository.notificationEvents.collect { notif ->
+            snackbarHostState.showSnackbar("🔔 ${notif.title}: ${notif.message}")
+        }
+    }
+
     // Dynamic search querying the backend market catalog
     LaunchedEffect(searchQuery) {
         val q = searchQuery.trim()
@@ -150,7 +157,10 @@ fun MarketScreen(
                 },
                 actions = {
                     // Notification Center Bell Icon with Unread Badge
-                    IconButton(onClick = { showNotificationsSheet = true }) {
+                    IconButton(onClick = {
+                        scope.launch { repository.refreshNotifications() }
+                        showNotificationsSheet = true
+                    }) {
                         BadgedBox(
                             badge = {
                                 if (unreadCount > 0) {

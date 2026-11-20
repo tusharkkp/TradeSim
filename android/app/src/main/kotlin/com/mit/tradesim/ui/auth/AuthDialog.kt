@@ -124,6 +124,7 @@ fun AuthDialog(
                         onClick = {
                             AuthManager.signOut()
                             onAuthSuccess()
+                            onDismiss()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = TradingRed),
                         modifier = Modifier.fillMaxWidth()

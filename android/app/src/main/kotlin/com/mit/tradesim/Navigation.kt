@@ -30,14 +30,23 @@ fun TradeSimNavApp() {
         val db = com.mit.tradesim.core.database.TradeSimDatabase.getInstance(context)
         TradeSimRepository(database = db)
     }
+    val isLoggedIn by com.mit.tradesim.core.auth.AuthManager.isLoggedIn.collectAsState()
     var currentTab by remember { mutableStateOf(TradeSimTab.MARKET) }
     var activeDetailSymbol by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        repository.start()
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn) {
+            repository.start()
+        }
     }
 
-    if (activeDetailSymbol != null) {
+    if (!isLoggedIn) {
+        com.mit.tradesim.ui.auth.ProfileOnboardingScreen(
+            onProfileCreated = {
+                repository.start()
+            }
+        )
+    } else if (activeDetailSymbol != null) {
         BackHandler { activeDetailSymbol = null }
         StockDetailScreen(
             symbol = activeDetailSymbol!!,
