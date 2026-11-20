@@ -240,8 +240,8 @@ class SimulationEngine:
 
             notif = AppNotification(
                 user_id=account_locked.user_id,
-                title=f"Order Executed: BUY {symbol}",
-                message=f"Bought {quantity} shares of {symbol} @ ${execution_price} (MARKET)",
+                title=f"Order Filled: BUY {symbol}",
+                message=f"Bought {quantity} shares of {symbol} @ ${fill_price} ({order_type})",
                 notification_type="ORDER_FILL",
                 symbol=symbol,
             )
@@ -293,8 +293,8 @@ class SimulationEngine:
 
             notif = AppNotification(
                 user_id=account_locked.user_id,
-                title=f"Order Executed: SELL {symbol}",
-                message=f"Sold {quantity} shares of {symbol} @ ${execution_price} (MARKET)",
+                title=f"Order Filled: SELL {symbol}",
+                message=f"Sold {quantity} shares of {symbol} @ ${fill_price} ({order_type})",
                 notification_type="ORDER_FILL",
                 symbol=symbol,
             )
@@ -423,8 +423,8 @@ class SimulationEngine:
 
             notif = AppNotification(
                 user_id=account_locked.user_id,
-                title=f"Order Executed: BUY {symbol}",
-                message=f"Bought {quantity} shares of {symbol} @ ${execution_price} (MARKET)",
+                title=f"Order Filled: BUY {symbol}",
+                message=f"Bought {quantity} shares of {symbol} @ ${fill_price} ({order_type})",
                 notification_type="ORDER_FILL",
                 symbol=symbol,
             )
@@ -481,8 +481,8 @@ class SimulationEngine:
 
             notif = AppNotification(
                 user_id=account_locked.user_id,
-                title=f"Order Executed: SELL {symbol}",
-                message=f"Sold {quantity} shares of {symbol} @ ${execution_price} (MARKET)",
+                title=f"Order Filled: SELL {symbol}",
+                message=f"Sold {quantity} shares of {symbol} @ ${fill_price} ({order_type})",
                 notification_type="ORDER_FILL",
                 symbol=symbol,
             )
