@@ -17,6 +17,9 @@ object AuthManager {
     private val _currentUser = MutableStateFlow<FirebaseUser?>(null)
     val currentUser: StateFlow<FirebaseUser?> = _currentUser.asStateFlow()
 
+    private val _isDevMode = MutableStateFlow(false)
+    val isDevMode: StateFlow<Boolean> = _isDevMode.asStateFlow()
+
     private val _idToken = MutableStateFlow<String?>(null)
     val idToken: StateFlow<String?> = _idToken.asStateFlow()
 
@@ -32,6 +35,9 @@ object AuthManager {
             auth.addAuthStateListener { updatedAuth ->
                 val user = updatedAuth.currentUser
                 _currentUser.value = user
+                if (user != null) {
+                    _isDevMode.value = false
+                }
                 scope.launch {
                     refreshIdToken(user)
                 }
@@ -45,13 +51,16 @@ object AuthManager {
 
     suspend fun refreshIdToken(user: FirebaseUser? = firebaseAuth?.currentUser): String? {
         if (user == null) {
-            _idToken.value = null
+            if (!_isDevMode.value) {
+                _idToken.value = null
+            }
             return null
         }
         return try {
             val result = user.getIdToken(false).await()
             val token = result.token
             _idToken.value = token
+            _isDevMode.value = false
             token
         } catch (e: Exception) {
             e.printStackTrace()
@@ -64,6 +73,7 @@ object AuthManager {
             val auth = firebaseAuth ?: FirebaseAuth.getInstance().also { firebaseAuth = it }
             val authResult = auth.signInWithEmailAndPassword(email.trim(), pass).await()
             val user = authResult.user ?: throw IllegalStateException("User not found after sign in")
+            _isDevMode.value = false
             refreshIdToken(user)
             Result.success(user)
         } catch (e: Exception) {
@@ -76,6 +86,7 @@ object AuthManager {
             val auth = firebaseAuth ?: FirebaseAuth.getInstance().also { firebaseAuth = it }
             val authResult = auth.createUserWithEmailAndPassword(email.trim(), pass).await()
             val user = authResult.user ?: throw IllegalStateException("User not found after sign up")
+            _isDevMode.value = false
             refreshIdToken(user)
             Result.success(user)
         } catch (e: Exception) {
@@ -83,11 +94,17 @@ object AuthManager {
         }
     }
 
+    fun signInDevMode() {
+        _isDevMode.value = true
+        _idToken.value = "mock_token_dev_user"
+    }
+
     fun signOut() {
         try {
             firebaseAuth?.signOut()
             _currentUser.value = null
             _idToken.value = null
+            _isDevMode.value = false
         } catch (e: Exception) {
             e.printStackTrace()
         }

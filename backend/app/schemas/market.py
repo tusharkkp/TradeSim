@@ -27,10 +27,10 @@ class StockSearchResponse(BaseModel):
 
 class CandleItem(BaseModel):
     timestamp: int
-    open: Decimal
-    high: Decimal
-    low: Decimal
-    close: Decimal
+    open: float
+    high: float
+    low: float
+    close: float
     volume: int
 
 

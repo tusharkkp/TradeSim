@@ -141,8 +141,9 @@ fun StockDetailScreen(
                     )
                     val isPos = quote.change_percent >= 0
                     val pnlColor = if (isPos) TradingGreen else TradingRed
+                    val changeSign = if (quote.change >= 0) "+$" else "-$"
                     Text(
-                        text = String.format(Locale.US, "%+$.2f (%+$.2f%%) Today", quote.change, quote.change_percent),
+                        text = "${changeSign}${String.format(Locale.US, "%.2f", Math.abs(quote.change))} (${String.format(Locale.US, "%+.2f", quote.change_percent)}%) Today",
                         color = pnlColor,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
@@ -216,8 +217,9 @@ fun StockDetailScreen(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("Unrealized P&L", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val pnlSign = if (pnl >= 0) "+$" else "-$"
                                 Text(
-                                    text = String.format(Locale.US, "%+$.2f (%+$.2f%%)", pnl, pnlPct),
+                                    text = "${pnlSign}${String.format(Locale.US, "%.2f", Math.abs(pnl))} (${String.format(Locale.US, "%+.2f", pnlPct)}%)",
                                     color = pnlColor,
                                     fontWeight = FontWeight.Bold
                                 )

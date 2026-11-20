@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ fun AuthDialog(
     onAuthSuccess: () -> Unit
 ) {
     val currentUser by AuthManager.currentUser.collectAsState()
+    val isDevMode by AuthManager.isDevMode.collectAsState()
     val scope = rememberCoroutineScope()
 
     var isSignUp by remember { mutableStateOf(false) }
@@ -36,6 +38,8 @@ fun AuthDialog(
     var password by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
+
+    val isAuthenticated = currentUser != null || isDevMode
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -59,12 +63,12 @@ fun AuthDialog(
                         Icon(
                             imageVector = Icons.Default.AccountCircle,
                             contentDescription = "User",
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = if (isAuthenticated) TradingGreen else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(28.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (currentUser != null) "User Profile" else if (isSignUp) "Create Account" else "Firebase Sign In",
+                            text = if (isAuthenticated) "User Profile" else if (isSignUp) "Create Account" else "Firebase Sign In",
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp
                         )
@@ -77,31 +81,42 @@ fun AuthDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                if (currentUser != null) {
+                if (isAuthenticated) {
                     // Profile view when authenticated
+                    val isFirebase = currentUser != null
+                    Box(
+                        modifier = Modifier
+                            .background(TradingGreen.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (isFirebase) "Status: Firebase Authenticated" else "Status: Dev Trader Mode (Active)",
+                            color = TradingGreen,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Status: Authenticated (Firebase)",
-                        color = TradingGreen,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Email: ${currentUser?.email ?: "Unknown"}",
-                        fontSize = 14.sp
+                        text = "Account: ${if (isFirebase) (currentUser?.email ?: "User") else "dev_trader@tradesim.com"}",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "UID: ${currentUser?.uid ?: ""}",
+                        text = "Virtual Starting Cash: $100,000.00",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp
+                        fontSize = 13.sp
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Project: tradesim-platform-71f",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
+                    if (isFirebase) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "UID: ${currentUser?.uid ?: ""}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(20.dp))
 
@@ -118,8 +133,8 @@ fun AuthDialog(
                 } else {
                     // Sign In / Sign Up Form
                     Text(
-                        text = if (isSignUp) "Sign up with Firebase to save your portfolio and trade history across devices."
-                        else "Sign in with your Firebase credentials or continue with local dev mode.",
+                        text = if (isSignUp) "Create an account to persist your portfolio in Cloud Firebase."
+                        else "Sign in with Firebase or switch to Dev Mode instantly.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp
                     )
@@ -148,12 +163,22 @@ fun AuthDialog(
                     )
 
                     if (errorMessage != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = errorMessage ?: "",
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 12.sp
-                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.Top) {
+                                Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = errorMessage ?: "",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -176,7 +201,12 @@ fun AuthDialog(
                                     onAuthSuccess()
                                     onDismiss()
                                 } else {
-                                    errorMessage = res.exceptionOrNull()?.message ?: "Authentication failed"
+                                    val rawErr = res.exceptionOrNull()?.message ?: "Authentication failed"
+                                    errorMessage = if (rawErr.contains("configuration not found", ignoreCase = true) || rawErr.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true)) {
+                                        "Firebase Auth is pending activation in your Firebase Console for project 'tradesim-platform-71f'.\n\nTo activate:\n1. Open console.firebase.google.com\n2. Click Authentication -> Get Started\n3. Enable Email/Password.\n\nOr click 'Continue with Dev Mode' below to trade immediately!"
+                                    } else {
+                                        rawErr
+                                    }
                                 }
                             }
                         },
@@ -187,11 +217,11 @@ fun AuthDialog(
                         if (isLoading) {
                             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
-                            Text(if (isSignUp) "Sign Up" else "Sign In", fontWeight = FontWeight.Bold)
+                            Text(if (isSignUp) "Sign Up with Firebase" else "Sign In with Firebase", fontWeight = FontWeight.Bold)
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     TextButton(
                         onClick = { isSignUp = !isSignUp; errorMessage = null },
@@ -201,6 +231,19 @@ fun AuthDialog(
                             text = if (isSignUp) "Already have an account? Sign In" else "Don't have an account? Sign Up",
                             fontSize = 13.sp
                         )
+                    }
+
+                    Divider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+                    OutlinedButton(
+                        onClick = {
+                            AuthManager.signInDevMode()
+                            onAuthSuccess()
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Continue with Dev Mode ($100k Virtual)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

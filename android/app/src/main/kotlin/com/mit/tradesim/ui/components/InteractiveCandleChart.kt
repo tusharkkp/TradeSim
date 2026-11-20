@@ -71,8 +71,9 @@ fun InteractiveCandleChart(
                         fontSize = 20.sp,
                         color = candleColor
                     )
+                    val diffSign = if (diff >= 0) "+$" else "-$"
                     Text(
-                        text = String.format(Locale.US, "%+$.2f (%+$.2f%%)", diff, diffPct),
+                        text = "${diffSign}${String.format(Locale.US, "%.2f", Math.abs(diff))} (${String.format(Locale.US, "%+.2f", diffPct)}%)",
                         fontSize = 12.sp,
                         color = candleColor
                     )

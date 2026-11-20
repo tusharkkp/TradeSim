@@ -106,15 +106,15 @@ async def get_candles(symbol: str, timeframe: str = "1D"):
         candles.append(
             CandleItem(
                 timestamp=ts,
-                open=Decimal(f"{c_open:.2f}"),
-                high=Decimal(f"{c_high:.2f}"),
-                low=Decimal(f"{c_low:.2f}"),
-                close=Decimal(f"{c_close:.2f}"),
+                open=round(c_open, 2),
+                high=round(c_high, 2),
+                low=round(c_low, 2),
+                close=round(c_close, 2),
                 volume=vol_amount,
             )
         )
 
-    candles[-1].close = Decimal(f"{base_price:.2f}")
+    candles[-1].close = round(base_price, 2)
 
     return CandlesResponse(
         symbol=symbol,

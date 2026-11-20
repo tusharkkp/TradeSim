@@ -54,6 +54,7 @@ fun MarketScreen(
     var showServerConfig by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
     val authUser by com.mit.tradesim.core.auth.AuthManager.currentUser.collectAsState()
+    val isDevMode by com.mit.tradesim.core.auth.AuthManager.isDevMode.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -80,7 +81,7 @@ fun MarketScreen(
                         Icon(
                             imageVector = Icons.Default.AccountCircle,
                             contentDescription = "User Account",
-                            tint = if (authUser != null) TradingGreen else MaterialTheme.colorScheme.onSurface
+                            tint = if (authUser != null || isDevMode) TradingGreen else MaterialTheme.colorScheme.onSurface
                         )
                     }
                     IconButton(onClick = { showServerConfig = true }) {
