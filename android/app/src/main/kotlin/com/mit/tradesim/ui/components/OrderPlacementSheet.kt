@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,10 +27,11 @@ fun OrderPlacementSheet(
     quote: StockQuote,
     availableCash: Double,
     currentSharesOwned: Double,
+    initialSide: String = "BUY",
     onDismiss: () -> Unit,
     onConfirmOrder: (side: String, orderType: String, quantity: Double, targetPrice: Double?) -> Unit
 ) {
-    var side by remember { mutableStateOf("BUY") }
+    var side by remember { mutableStateOf(initialSide) }
     var orderType by remember { mutableStateOf("MARKET") } // MARKET, LIMIT, STOP_LOSS
     var quantityText by remember { mutableStateOf("1") }
     var targetPriceText by remember { mutableStateOf(String.format(Locale.US, "%.2f", quote.price)) }
@@ -49,34 +53,53 @@ fun OrderPlacementSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
         ) {
-            // Header
+            // Header (Zerodha / Groww clean format)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(
-                        text = quote.symbol,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 24.sp
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = quote.symbol,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Text(
+                                text = "NSE/NASDAQ",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = String.format(Locale.US, "Market Price: $%.2f", quote.price),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 14.sp
+                        fontSize = 13.sp
                     )
                 }
 
-                StockPriceBadge(price = quote.price, changePercent = quote.change_percent)
+                StockPriceBadge(
+                    price = quote.price,
+                    changePercent = quote.change_percent,
+                    changeAmount = quote.change
+                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // Buy / Sell Selector
+            // Buy / Sell Selector (Groww green for Buy, Zerodha/Groww red for Sell)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
                     onClick = { side = "BUY"; errorMessage = null },
@@ -84,9 +107,10 @@ fun OrderPlacementSheet(
                         containerColor = if (isBuy) TradingGreen else MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = if (isBuy) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f).height(42.dp)
                 ) {
-                    Text("BUY", fontWeight = FontWeight.Bold)
+                    Text("BUY", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
 
                 Button(
@@ -95,39 +119,50 @@ fun OrderPlacementSheet(
                         containerColor = if (!isBuy) TradingRed else MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = if (!isBuy) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f).height(42.dp)
                 ) {
-                    Text("SELL", fontWeight = FontWeight.Bold)
+                    Text("SELL", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Order Type Selector (Market, Limit, Stop Loss)
+            Text("Order Type", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf("MARKET", "LIMIT", "STOP_LOSS").forEach { type ->
+                    val displayName = when (type) {
+                        "MARKET" -> "Market"
+                        "LIMIT" -> "Limit"
+                        "STOP_LOSS" -> "Stop Loss"
+                        else -> type
+                    }
                     FilterChip(
                         selected = orderType == type,
                         onClick = { orderType = type; errorMessage = null },
-                        label = { Text(if (type == "STOP_LOSS") "Stop Loss" else type.lowercase().replaceFirstChar { it.uppercase() }) }
+                        label = { Text(displayName, fontSize = 13.sp) },
+                        shape = RoundedCornerShape(8.dp)
                     )
                 }
             }
 
             // Target Price input if Limit or Stop Loss
             if (orderType != "MARKET") {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 OutlinedTextField(
                     value = targetPriceText,
                     onValueChange = {
                         targetPriceText = it
                         errorMessage = null
                     },
-                    label = { Text(if (orderType == "LIMIT") "Limit Target Price ($)" else "Stop Trigger Price ($)") },
+                    label = { Text(if (orderType == "LIMIT") "Limit Price ($)" else "Trigger Price ($)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(10.dp),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -135,39 +170,85 @@ fun OrderPlacementSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Shares Quantity Input
-            OutlinedTextField(
-                value = quantityText,
-                onValueChange = {
-                    quantityText = it
-                    errorMessage = null
-                },
-                label = { Text("Number of Shares") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Shares Quantity Input with Stepper Controls
+            Text("Quantity (Shares)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedIconButton(
+                    onClick = {
+                        val currentVal = quantityText.toDoubleOrNull() ?: 1.0
+                        if (currentVal > 1) {
+                            quantityText = (currentVal - 1).toInt().toString()
+                        }
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Default.Remove, contentDescription = "Decrease")
+                }
 
-            // Quick quantity chips
+                OutlinedTextField(
+                    value = quantityText,
+                    onValueChange = {
+                        quantityText = it
+                        errorMessage = null
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(10.dp),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+
+                OutlinedIconButton(
+                    onClick = {
+                        val currentVal = quantityText.toDoubleOrNull() ?: 0.0
+                        quantityText = (currentVal + 1).toInt().toString()
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Increase")
+                }
+            }
+
+            // Quick quantity chips (+1, +5, +10, +25, Max)
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(1, 5, 10, 25, 100).forEach { qty ->
+                listOf(1, 5, 10, 25).forEach { qty ->
                     FilterChip(
                         selected = quantityText == qty.toString(),
                         onClick = { quantityText = qty.toString() },
-                        label = { Text("$qty") }
+                        label = { Text("+$qty", fontSize = 12.sp) }
                     )
                 }
+
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        if (isBuy) {
+                            val maxShares = (availableCash / effectivePrice).toInt().coerceAtLeast(1)
+                            quantityText = maxShares.toString()
+                        } else {
+                            quantityText = String.format(Locale.US, "%.0f", currentSharesOwned)
+                        }
+                    },
+                    label = { Text("Max", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // Order summary card
+            // Order summary card (Zerodha / Groww Margin format)
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -175,28 +256,37 @@ fun OrderPlacementSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Estimated Total:")
+                        Text("Required Margin", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         Text(
                             text = String.format(Locale.US, "$%.2f", totalCost),
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
+                            fontSize = 17.sp,
                             color = if (isBuy) TradingGreen else TradingRed
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Available Cash:")
-                        Text(String.format(Locale.US, "$%.2f", availableCash))
+                        Text("Available Balance", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        Text(
+                            text = String.format(Locale.US, "$%,.2f", availableCash),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Shares Owned:")
-                        Text(String.format(Locale.US, "%.4f", currentSharesOwned))
+                        Text("Shares in Portfolio", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        Text(
+                            text = String.format(Locale.US, "%.4f", currentSharesOwned),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
                     }
                 }
             }
@@ -206,7 +296,8 @@ fun OrderPlacementSheet(
                 Text(
                     text = errorMessage ?: "",
                     color = MaterialTheme.colorScheme.error,
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
 
@@ -237,12 +328,13 @@ fun OrderPlacementSheet(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isBuy) TradingGreen else TradingRed
                 ),
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
             ) {
                 Text(
-                    text = "Confirm $side Order",
+                    text = if (isBuy) "Place Buy Order" else "Place Sell Order",
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )

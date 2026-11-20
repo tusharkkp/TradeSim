@@ -20,28 +20,36 @@ import androidx.compose.ui.graphics.Color
 
 //Start - Partial Color List
 
-// Trading Financial Colors
-val TradingGreen = Color(0xFF00C805)
-val TradingGreenLight = Color(0xFFE6F9E6)
-val TradingRed = Color(0xFFFF3B30)
-val TradingRedLight = Color(0xFFFFECEB)
-val DarkBackground = Color(0xFF0E1117)
-val DarkSurface = Color(0xFF161B22)
-val DarkCard = Color(0xFF21262D)
-val AccentBlue = Color(0xFF2F81F7)
+// Trading Financial Colors (Inspired by Groww & Zerodha Kite)
+val TradingGreen = Color(0xFF00D09C)        // Groww signature emerald green
+val TradingGreenLight = Color(0xFF0D3328)   // Subtle green tinted container
+val TradingRed = Color(0xFFEB5B5B)          // Zerodha / Groww coral red
+val TradingRedLight = Color(0xFF381A1D)     // Subtle red tinted container
+val TradingBlue = Color(0xFF387ED1)         // Zerodha Kite signature blue
+val AmberWarning = Color(0xFFF59E0B)        // Alert / Warning gold
 
-//Light Colors
+val DarkBackground = Color(0xFF0C0F17)      // Deep fintech dark slate
+val DarkSurface = Color(0xFF141923)         // Primary surface container
+val DarkCard = Color(0xFF1B2230)            // Elevated card / chip surface
+val DarkBorder = Color(0xFF263043)          // Clean border line
+val DarkBorderSubtle = Color(0xFF1E2536)    // Hairline divider
+val PrimaryText = Color(0xFFF8FAFC)         // Crisp primary white
+val MutedText = Color(0xFF94A3B8)           // Slate muted secondary text
+
+// Legacy alias compatibility
+val AccentBlue = TradingBlue
+
+// Light Colors
 val primaryLight = Color(0xFF00506E)
 val primaryContainerLight = Color(0xFF23759B)
-val secondaryLight = Color(0xFF486271)
-val tertiaryLight = Color(0xFF613A73)
+val secondaryLight = Color(0xFF00897B)
+val tertiaryLight = Color(0xFFD32F2F)
 
-
-//Dark Colors
-val primaryDark = Color(0xFF87CFF9)
-val primaryContainerDark = Color(0xFF005C7D)
-val secondaryDark = Color(0xFFB0CADC)
-val tertiaryDark = Color(0xFFE6B5F8)
+// Dark Colors
+val primaryDark = TradingBlue
+val primaryContainerDark = Color(0xFF1E3A5F)
+val secondaryDark = TradingGreen
+val tertiaryDark = TradingRed
 
 //End - Partial Color List
 

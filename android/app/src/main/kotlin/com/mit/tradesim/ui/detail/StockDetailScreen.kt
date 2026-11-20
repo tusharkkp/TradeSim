@@ -1,5 +1,6 @@
 package com.mit.tradesim.ui.detail
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,8 +16,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
@@ -52,11 +55,13 @@ fun StockDetailScreen(
         change_percent = 0.0
     )
     val companyName = POPULAR_COMPANIES[symbol.uppercase()] ?: symbol.uppercase()
+    val exchangeTag = if (symbol in listOf("SPY", "QQQ")) "ETF" else "NASDAQ"
 
     var selectedTimeframe by remember { mutableStateOf("1D") }
     var isCandleMode by remember { mutableStateOf(true) }
     var candles by remember { mutableStateOf<List<CandleItem>>(emptyList()) }
     var showOrderSheet by remember { mutableStateOf(false) }
+    var orderSheetInitialSide by remember { mutableStateOf("BUY") }
     var showPriceAlertDialog by remember { mutableStateOf(false) }
 
     val watchlistSymbols by repository.watchlistSymbols.collectAsState()
@@ -71,7 +76,7 @@ fun StockDetailScreen(
     // Real-time Notification Banner Collector
     LaunchedEffect(Unit) {
         repository.notificationEvents.collect { notif ->
-            snackbarHostState.showSnackbar("🔔 ${notif.title}: ${notif.message}")
+            snackbarHostState.showSnackbar("${notif.title}: ${notif.message}")
         }
     }
 
@@ -84,7 +89,22 @@ fun StockDetailScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(text = symbol.uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(text = symbol.uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(3.dp)
+                            ) {
+                                Text(
+                                    text = exchangeTag,
+                                    fontSize = 9.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                         Text(text = companyName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
@@ -125,30 +145,39 @@ fun StockDetailScreen(
         bottomBar = {
             Surface(
                 tonalElevation = 8.dp,
+                shadowElevation = 8.dp,
+                color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Button(
-                        onClick = { showOrderSheet = true },
+                        onClick = {
+                            orderSheetInitialSide = "BUY"
+                            showOrderSheet = true
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = TradingGreen),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        Text("Trade / Buy", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("BUY", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
 
-                    if (ownedPosition != null && ownedPosition.shares > 0) {
-                        Button(
-                            onClick = { showOrderSheet = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = TradingRed),
-                            modifier = Modifier.weight(1f).height(48.dp)
-                        ) {
-                            Text("Sell", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        }
+                    Button(
+                        onClick = {
+                            orderSheetInitialSide = "SELL"
+                            showOrderSheet = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = TradingRed),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Text("SELL", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
                 }
             }
@@ -162,7 +191,7 @@ fun StockDetailScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
-            // Live Price Display
+            // Live Price Display (Zerodha / Groww Hero Section)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -185,7 +214,11 @@ fun StockDetailScreen(
                     )
                 }
 
-                StockPriceBadge(price = quote.price, changePercent = quote.change_percent)
+                StockPriceBadge(
+                    price = quote.price,
+                    changePercent = quote.change_percent,
+                    changeAmount = quote.change
+                )
             }
 
             // Interactive Chart
@@ -213,7 +246,8 @@ fun StockDetailScreen(
                             FilterChip(
                                 selected = selectedTimeframe == tf,
                                 onClick = { selectedTimeframe = tf },
-                                label = { Text(tf, fontWeight = FontWeight.SemiBold) }
+                                label = { Text(tf, fontWeight = FontWeight.SemiBold) },
+                                shape = RoundedCornerShape(8.dp)
                             )
                         }
                     }
@@ -231,33 +265,41 @@ fun StockDetailScreen(
 
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
                     ),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Your Position", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Your Position", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            val pnlSign = if (pnl >= 0) "+$" else "-$"
+                            Text(
+                                text = "${pnlSign}${String.format(Locale.US, "%.2f", Math.abs(pnl))} (${String.format(Locale.US, "%+.2f", pnlPct)}%)",
+                                color = pnlColor,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column {
-                                Text("Shares", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(String.format(Locale.US, "%.4f", ownedPosition.shares), fontWeight = FontWeight.SemiBold)
+                                Text("Shares Owned", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(String.format(Locale.US, "%.4f", ownedPosition.shares), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             }
                             Column {
-                                Text("Avg Cost", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(String.format(Locale.US, "$%.2f", ownedPosition.average_entry_price), fontWeight = FontWeight.SemiBold)
+                                Text("Avg Buy Price", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(String.format(Locale.US, "$%.2f", ownedPosition.average_entry_price), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("Unrealized P&L", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                val pnlSign = if (pnl >= 0) "+$" else "-$"
-                                Text(
-                                    text = "${pnlSign}${String.format(Locale.US, "%.2f", Math.abs(pnl))} (${String.format(Locale.US, "%+.2f", pnlPct)}%)",
-                                    color = pnlColor,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Text("Current Value", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(String.format(Locale.US, "$%.2f", ownedPosition.shares * quote.price), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
                         }
                     }
@@ -265,33 +307,80 @@ fun StockDetailScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
+            // Groww-style Performance Section (Today Low/High and 52-Week Range Sliders)
+            val dayLow = candles.minOfOrNull { it.low } ?: (quote.price * 0.985)
+            val dayHigh = candles.maxOfOrNull { it.high } ?: (quote.price * 1.018)
+            val week52Low = quote.price * 0.74
+            val week52High = quote.price * 1.28
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Performance", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    PerformanceRangeSlider(
+                        title = "Today's Low / High",
+                        low = dayLow,
+                        high = dayHigh,
+                        current = quote.price
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), thickness = 0.5.dp)
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    PerformanceRangeSlider(
+                        title = "52-Week Low / High",
+                        low = week52Low,
+                        high = week52High,
+                        current = quote.price
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Zerodha / Angel One Style Market Depth (Order Book)
+            MarketDepthCard(currentPrice = quote.price)
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             // Key Statistics
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                 ),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Key Statistics", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Fundamentals & Statistics", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    val dayLow = candles.minOfOrNull { it.low } ?: (quote.price * 0.98)
-                    val dayHigh = candles.maxOfOrNull { it.high } ?: (quote.price * 1.02)
-
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Day Low / High", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                        Text(String.format(Locale.US, "$%.2f - $%.2f", dayLow, dayHigh), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Open Price", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        Text(String.format(Locale.US, "$%.2f", quote.price - quote.change), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
-                    Divider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("52-Week Range", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                        Text(String.format(Locale.US, "$%.2f - $%.2f", quote.price * 0.72, quote.price * 1.25), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Previous Close", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        Text(String.format(Locale.US, "$%.2f", quote.price - quote.change), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
-                    Divider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Volume", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         Text(String.format(Locale.US, "%,d", quote.volume ?: 14500200), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Exchange", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        Text(exchangeTag, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                 }
             }
@@ -303,6 +392,7 @@ fun StockDetailScreen(
                 quote = quote,
                 availableCash = availableCash,
                 currentSharesOwned = ownedPosition?.shares ?: 0.0,
+                initialSide = orderSheetInitialSide,
                 onDismiss = { showOrderSheet = false },
                 onConfirmOrder = { side, orderType, qty, targetPrice ->
                     scope.launch {
@@ -347,6 +437,120 @@ fun StockDetailScreen(
                     }
                 }
             )
+        }
+    }
+}
+
+// Groww-style Performance Range Slider
+@Composable
+private fun PerformanceRangeSlider(
+    title: String,
+    low: Double,
+    high: Double,
+    current: Double
+) {
+    val span = (high - low).coerceAtLeast(0.01)
+    val fraction = ((current - low) / span).coerceIn(0.0, 1.0).toFloat()
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = "LTP: " + String.format(Locale.US, "$%.2f", current),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(2.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fraction)
+                    .background(
+                        Brush.horizontalGradient(listOf(TradingRed, TradingGreen)),
+                        RoundedCornerShape(2.dp)
+                    )
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(String.format(Locale.US, "$%.2f", low), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(String.format(Locale.US, "$%.2f", high), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+// Zerodha / Angel One Style Market Depth (Order Book)
+@Composable
+private fun MarketDepthCard(currentPrice: Double) {
+    val bids = remember(currentPrice) {
+        listOf(
+            Triple(120, currentPrice - 0.05, 0.85f),
+            Triple(250, currentPrice - 0.10, 0.70f),
+            Triple(410, currentPrice - 0.15, 0.55f),
+            Triple(180, currentPrice - 0.20, 0.40f),
+            Triple(320, currentPrice - 0.25, 0.25f)
+        )
+    }
+    val asks = remember(currentPrice) {
+        listOf(
+            Triple(currentPrice + 0.05, 150, 0.80f),
+            Triple(currentPrice + 0.10, 310, 0.65f),
+            Triple(currentPrice + 0.15, 220, 0.50f),
+            Triple(currentPrice + 0.20, 480, 0.42f),
+            Triple(currentPrice + 0.25, 190, 0.30f)
+        )
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+        ),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Market Depth", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Bid Qty", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text("Bid Price", fontSize = 11.sp, color = TradingGreen, modifier = Modifier.weight(1f))
+                Text("Ask Price", fontSize = 11.sp, color = TradingRed, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                Text("Ask Qty", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), thickness = 0.5.dp)
+
+            for (i in 0..4) {
+                val bid = bids[i]
+                val ask = asks[i]
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${bid.first}", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(String.format(Locale.US, "$%.2f", bid.second), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TradingGreen, modifier = Modifier.weight(1f))
+                    Text(String.format(Locale.US, "$%.2f", ask.first), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TradingRed, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                    Text("${ask.second}", fontSize = 12.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                }
+            }
         }
     }
 }

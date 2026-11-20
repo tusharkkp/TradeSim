@@ -21,10 +21,11 @@ import java.util.Locale
 fun StockPriceBadge(
     price: Double,
     changePercent: Double,
+    changeAmount: Double? = null,
     modifier: Modifier = Modifier
 ) {
     val isPositive = changePercent >= 0
-    val badgeColor = if (isPositive) TradingGreen else TradingRed
+    val trendColor = if (isPositive) TradingGreen else TradingRed
 
     var flashTrigger by remember { mutableStateOf(false) }
     var prevPrice by remember { mutableDoubleStateOf(price) }
@@ -37,8 +38,8 @@ fun StockPriceBadge(
     }
 
     val animatedBg by animateColorAsState(
-        targetValue = if (flashTrigger) badgeColor.copy(alpha = 0.35f) else badgeColor.copy(alpha = 0.15f),
-        animationSpec = tween(durationMillis = 300),
+        targetValue = if (flashTrigger) trendColor.copy(alpha = 0.22f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 350),
         finishedListener = { flashTrigger = false },
         label = "priceFlash"
     )
@@ -46,25 +47,26 @@ fun StockPriceBadge(
     Column(
         horizontalAlignment = Alignment.End,
         modifier = modifier
+            .background(animatedBg, RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
         Text(
             text = String.format(Locale.US, "$%.2f", price),
             fontWeight = FontWeight.Bold,
-            fontSize = 16.sp
+            fontSize = 15.sp
         )
         Spacer(modifier = Modifier.height(2.dp))
-        Box(
-            modifier = Modifier
-                .background(animatedBg, RoundedCornerShape(4.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        ) {
-            val prefix = if (isPositive) "+" else ""
-            Text(
-                text = String.format(Locale.US, "%s%.2f%%", prefix, changePercent),
-                color = badgeColor,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp
-            )
+        val prefix = if (isPositive) "+" else ""
+        val changeStr = if (changeAmount != null) {
+            String.format(Locale.US, "%s%.2f (%s%.2f%%)", prefix, changeAmount, prefix, changePercent)
+        } else {
+            String.format(Locale.US, "%s%.2f%%", prefix, changePercent)
         }
+        Text(
+            text = changeStr,
+            color = trendColor,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp
+        )
     }
 }

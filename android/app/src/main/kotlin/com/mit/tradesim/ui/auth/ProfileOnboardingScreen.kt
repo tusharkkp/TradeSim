@@ -303,7 +303,7 @@ fun ProfileOnboardingScreen(
                     .height(48.dp)
             ) {
                 Text(
-                    text = "⚡ Instant Virtual Profile ($100k Virtual Cash)",
+                    text = "Instant Virtual Profile ($100k Cash)",
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
                 )

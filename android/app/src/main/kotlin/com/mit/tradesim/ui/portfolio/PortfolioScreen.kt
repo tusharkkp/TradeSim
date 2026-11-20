@@ -47,7 +47,7 @@ fun PortfolioScreen(
     LaunchedEffect(Unit) {
         repository.refreshPortfolio()
         repository.notificationEvents.collect { notif ->
-            snackbarHostState.showSnackbar("🔔 ${notif.title}: ${notif.message}")
+            snackbarHostState.showSnackbar("${notif.title}: ${notif.message}")
         }
     }
 
@@ -126,21 +126,21 @@ fun PortfolioScreen(
                 }
             }
 
-            // Net Worth Hero Card
+            // Net Worth Hero Card (Groww / Zerodha Console style)
             Card(
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                 ),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(
                         text = "Total Portfolio Value",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 14.sp
+                        fontSize = 13.sp
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -148,34 +148,46 @@ fun PortfolioScreen(
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 32.sp
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Day PnL Pill
+                    // 1-Day P&L
                     val prefix = if (isPositive) "+" else ""
                     val pnlColor = if (isPositive) TradingGreen else TradingRed
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = String.format(Locale.US, "%s$%,.2f (%s%.2f%%)", prefix, dayPnl, prefix, dayPnlPct),
-                            color = pnlColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
+                        Surface(
+                            color = pnlColor.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, " 1D: %s$%,.2f (%s%.2f%%) ", prefix, dayPnl, prefix, dayPnlPct),
+                                color = pnlColor,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(vertical = 2.dp)
+                            )
+                        }
                     }
 
-                    Divider(modifier = Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 14.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        thickness = 0.5.dp
+                    )
 
-                    // Breakdown
+                    // Breakdown (Cash vs Holdings)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Cash Balance", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(String.format(Locale.US, "$%,.2f", cash), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Text("Available Cash", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(String.format(Locale.US, "$%,.2f", cash), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("Stock Holdings", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(String.format(Locale.US, "$%,.2f", equity), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(String.format(Locale.US, "$%,.2f", equity), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         }
                     }
                 }
@@ -185,22 +197,25 @@ fun PortfolioScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, bottom = 8.dp),
+                    .padding(top = 12.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Open Positions (${portfolio?.positions?.size ?: 0})",
+                    text = "Holdings (${portfolio?.positions?.size ?: 0})",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
+                    fontSize = 17.sp
                 )
 
-                TextButton(onClick = { showResetDialog = true }) {
-                    Text("Reset Account", color = MaterialTheme.colorScheme.error)
+                TextButton(
+                    onClick = { showResetDialog = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text("Reset Account", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 }
             }
 
-            // Positions List
+            // Holdings List (Zerodha Kite sleek row style)
             val positions = portfolio?.positions ?: emptyList()
             if (positions.isEmpty()) {
                 Box(
@@ -210,15 +225,16 @@ fun PortfolioScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No open positions.\nBuy stocks from the Market tab to start building your portfolio!",
+                        text = "No open positions.\nBuy stocks from the Market tab to start building your portfolio.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 14.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
                     items(positions) { pos ->
@@ -226,9 +242,9 @@ fun PortfolioScreen(
                         val pnlPct = pos.unrealized_pnl_percent ?: 0.0
                         val posPositive = pnl >= 0
                         val pnlTextColor = if (posPositive) TradingGreen else TradingRed
+                        val currPrice = pos.current_price ?: pos.average_entry_price
 
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onStockClick(pos.symbol) }
@@ -236,32 +252,37 @@ fun PortfolioScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .padding(vertical = 12.dp, horizontal = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(text = pos.symbol, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                     Text(
-                                        text = "${String.format(Locale.US, "%.2f", pos.shares)} shares @ $${String.format(Locale.US, "%.2f", pos.average_entry_price)}",
+                                        text = pos.symbol,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "${String.format(Locale.US, "%.2f", pos.shares)} qty • Avg. $${String.format(Locale.US, "%.2f", pos.average_entry_price)}",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 13.sp
+                                        fontSize = 12.sp
                                     )
                                 }
 
                                 Column(horizontalAlignment = Alignment.End) {
-                                    val currPrice = pos.current_price ?: pos.average_entry_price
                                     Text(
                                         text = String.format(Locale.US, "$%,.2f", pos.shares * currPrice),
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
+                                        fontSize = 15.sp
                                     )
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     val posPrefix = if (posPositive) "+" else ""
                                     Text(
                                         text = String.format(Locale.US, "%s$%.2f (%s%.2f%%)", posPrefix, pnl, posPrefix, pnlPct),
                                         color = pnlTextColor,
                                         fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp
+                                        fontSize = 12.sp
                                     )
                                 }
 
@@ -276,12 +297,18 @@ fun PortfolioScreen(
                                         selectedQuoteForSell = Pair(q, pos.shares)
                                     },
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = TradingRed),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(36.dp)
+                                    shape = RoundedCornerShape(6.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(32.dp)
                                 ) {
-                                    Text("SELL", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text("SELL", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                             }
+
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                thickness = 0.5.dp
+                            )
                         }
                     }
                 }

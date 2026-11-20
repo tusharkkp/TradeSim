@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
@@ -31,16 +32,26 @@ fun OrdersScreen(
     val orders by repository.orders.collectAsState()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    var selectedFilter by remember { mutableStateOf("ALL") }
 
     LaunchedEffect(Unit) {
         repository.refreshOrders()
+    }
+
+    val filteredOrders = remember(orders, selectedFilter) {
+        when (selectedFilter) {
+            "FILLED" -> orders.filter { it.status == "FILLED" }
+            "PENDING" -> orders.filter { it.status == "PENDING" }
+            "CANCELLED" -> orders.filter { it.status == "CANCELLED" }
+            else -> orders
+        }
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Order History", fontWeight = FontWeight.Bold) },
+                title = { Text("Order Book & History", fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(onClick = { scope.launch { repository.refreshOrders() } }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh Orders")
@@ -50,169 +61,199 @@ fun OrdersScreen(
         },
         modifier = modifier
     ) { padding ->
-        if (orders.isEmpty()) {
-            Box(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            // Filter Tabs (Zerodha Kite Orders style)
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "No orders placed yet.\nYour executed & pending trades will appear here.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp
-                )
+                listOf(
+                    "ALL" to "All (${orders.size})",
+                    "FILLED" to "Executed",
+                    "PENDING" to "Open",
+                    "CANCELLED" to "Cancelled"
+                ).forEach { (filterKey, label) ->
+                    FilterChip(
+                        selected = selectedFilter == filterKey,
+                        onClick = { selectedFilter = filterKey },
+                        label = { Text(label, fontSize = 13.sp) },
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(vertical = 12.dp)
-            ) {
-                items(orders, key = { it.id }) { order ->
-                    val isBuy = order.side == "BUY"
-                    val sideColor = if (isBuy) TradingGreen else TradingRed
-                    val isPending = order.status == "PENDING"
-                    val isFilled = order.status == "FILLED"
-                    val isCancelled = order.status == "CANCELLED"
 
-                    val statusColor = when {
-                        isFilled -> TradingGreen
-                        isPending -> Color(0xFFFFA000) // Amber
-                        isCancelled -> Color.Gray
-                        else -> TradingRed
-                    }
+            if (filteredOrders.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (orders.isEmpty()) {
+                            "No orders placed yet.\nYour executed & pending trades will appear here."
+                        } else {
+                            "No $selectedFilter orders found."
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(vertical = 10.dp)
+                ) {
+                    items(filteredOrders, key = { it.id }) { order ->
+                        val isBuy = order.side == "BUY"
+                        val sideColor = if (isBuy) TradingGreen else TradingRed
+                        val isPending = order.status == "PENDING"
+                        val isFilled = order.status == "FILLED"
+                        val isCancelled = order.status == "CANCELLED"
 
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isPending) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = order.symbol,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    // Side badge
+                        val statusColor = when {
+                            isFilled -> TradingGreen
+                            isPending -> Color(0xFFFFA000) // Amber
+                            isCancelled -> Color.Gray
+                            else -> TradingRed
+                        }
+
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = order.symbol,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 17.sp
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        // Side badge
+                                        Box(
+                                            modifier = Modifier
+                                                .background(sideColor.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = order.side,
+                                                color = sideColor,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        // Type badge (Market, Limit, Stop Loss)
+                                        Box(
+                                            modifier = Modifier
+                                                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = when (order.order_type) {
+                                                    "STOP_LOSS" -> "STOP"
+                                                    else -> order.order_type
+                                                },
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    }
+
+                                    // Status badge
                                     Box(
                                         modifier = Modifier
-                                            .background(sideColor.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            .background(statusColor.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
                                     ) {
                                         Text(
-                                            text = order.side,
-                                            color = sideColor,
+                                            text = order.status,
+                                            color = statusColor,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 11.sp
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    // Type badge (Market, Limit, Stop Loss)
-                                    Box(
-                                        modifier = Modifier
-                                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = when (order.order_type) {
-                                                "STOP_LOSS" -> "STOP"
-                                                else -> order.order_type
-                                            },
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 11.sp
-                                        )
-                                    }
                                 }
 
-                                // Status badge
-                                Box(
-                                    modifier = Modifier
-                                        .background(statusColor.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = order.status,
-                                        color = statusColor,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = "${String.format(Locale.US, "%.4f", order.quantity)} shares",
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontSize = 14.sp
-                                    )
-                                    if (order.target_price != null) {
+                                    Column {
                                         Text(
-                                            text = "Trigger/Target: $${String.format(Locale.US, "%.2f", order.target_price)}",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontSize = 12.sp
+                                            text = "${String.format(Locale.US, "%.4f", order.quantity)} shares",
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.sp
                                         )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        if (order.target_price != null) {
+                                            Text(
+                                                text = "Target Price: $${String.format(Locale.US, "%.2f", order.target_price)}",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                        if (order.executed_price != null) {
+                                            Text(
+                                                text = "Executed @ $${String.format(Locale.US, "%.2f", order.executed_price)}",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 12.sp
+                                            )
+                                        }
                                     }
-                                    if (order.executed_price != null) {
-                                        Text(
-                                            text = "Executed @ $${String.format(Locale.US, "%.2f", order.executed_price)}",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                }
 
-                                if (isPending) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                val res = repository.cancelOrder(order.id)
-                                                if (res.isSuccess) {
-                                                    snackbarHostState.showSnackbar("Order cancelled")
-                                                } else {
-                                                    snackbarHostState.showSnackbar("Failed to cancel: ${res.exceptionOrNull()?.message ?: "Error"}")
+                                    if (isPending) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    val res = repository.cancelOrder(order.id)
+                                                    if (res.isSuccess) {
+                                                        snackbarHostState.showSnackbar("Order cancelled")
+                                                    } else {
+                                                        snackbarHostState.showSnackbar("Failed to cancel: ${res.exceptionOrNull()?.message ?: "Error"}")
+                                                    }
                                                 }
-                                            }
-                                        },
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TradingRed),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                        modifier = Modifier.height(36.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Cancel",
-                                            modifier = Modifier.size(16.dp)
+                                            },
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TradingRed),
+                                            shape = RoundedCornerShape(6.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                            modifier = Modifier.height(32.dp)
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Cancel", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        }
+                                    } else {
+                                        val totalVal = (order.executed_price ?: order.target_price ?: 0.0) * order.quantity
+                                        Text(
+                                            text = String.format(Locale.US, "$%,.2f", totalVal),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 16.sp
                                         )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Cancel", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
-                                } else {
-                                    val totalVal = (order.executed_price ?: order.target_price ?: 0.0) * order.quantity
-                                    Text(
-                                        text = String.format(Locale.US, "$%,.2f", totalVal),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    )
                                 }
                             }
                         }

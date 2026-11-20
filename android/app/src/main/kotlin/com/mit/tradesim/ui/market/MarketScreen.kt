@@ -1,11 +1,13 @@
 package com.mit.tradesim.ui.market
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
@@ -119,7 +122,7 @@ fun MarketScreen(
     // Real-time Notification Banner Collector
     LaunchedEffect(Unit) {
         repository.notificationEvents.collect { notif ->
-            snackbarHostState.showSnackbar("🔔 ${notif.title}: ${notif.message}")
+            snackbarHostState.showSnackbar("${notif.title}: ${notif.message}")
         }
     }
 
@@ -145,14 +148,30 @@ fun MarketScreen(
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("TradeSim", fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = if (isConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
-                            contentDescription = if (isConnected) "Live" else "Disconnected",
-                            tint = if (isConnected) TradingGreen else MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Text("TradeSim", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Surface(
+                            color = if (isConnected) TradingGreen.copy(alpha = 0.15f) else MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(if (isConnected) TradingGreen else MaterialTheme.colorScheme.error, CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (isConnected) "LIVE" else "OFFLINE",
+                                    color = if (isConnected) TradingGreen else MaterialTheme.colorScheme.error,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 },
                 actions = {
@@ -202,12 +221,12 @@ fun MarketScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
-            // Search Bar
+            // Search Bar (Zerodha Kite & Groww clean style)
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search 45+ stocks or type any ticker...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                placeholder = { Text("Search stocks (e.g. AAPL, NVDA, TSLA)...", fontSize = 14.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
@@ -215,13 +234,18 @@ fun MarketScreen(
                         }
                     }
                 },
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                ),
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
             )
 
-            // Market Screener Filter Chips
+            // Market Screener Filter Chips (Professional financial tags, NO emojis)
             if (searchQuery.isEmpty()) {
                 Row(
                     modifier = Modifier
@@ -243,7 +267,7 @@ fun MarketScreen(
                                 Icons.Default.Star,
                                 contentDescription = null,
                                 tint = Color(0xFFFFD700),
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                         },
                         label = { Text("Watchlist (${watchlistSymbols.size})") }
@@ -251,19 +275,16 @@ fun MarketScreen(
                     FilterChip(
                         selected = selectedCategory == "GAINERS",
                         onClick = { selectedCategory = "GAINERS" },
-                        leadingIcon = { Text("🚀", fontSize = 12.sp) },
                         label = { Text("Top Gainers") }
                     )
                     FilterChip(
                         selected = selectedCategory == "LOSERS",
                         onClick = { selectedCategory = "LOSERS" },
-                        leadingIcon = { Text("📉", fontSize = 12.sp) },
                         label = { Text("Top Losers") }
                     )
                     FilterChip(
                         selected = selectedCategory == "ACTIVE",
                         onClick = { selectedCategory = "ACTIVE" },
-                        leadingIcon = { Text("🔥", fontSize = 12.sp) },
                         label = { Text("Most Active") }
                     )
                     FilterChip(
@@ -350,8 +371,8 @@ fun MarketScreen(
                 }
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 8.dp)
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 4.dp)
                 ) {
                     items(displayItems, key = { it.first }) { (symbol, companyName) ->
                         val quote = quotes[symbol] ?: StockQuote(
@@ -361,9 +382,9 @@ fun MarketScreen(
                             change_percent = 0.0
                         )
                         val isFav = watchlistSymbols.contains(symbol.uppercase())
+                        val exchangeTag = if (symbol in listOf("SPY", "QQQ")) "ETF" else "NASDAQ"
 
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -376,11 +397,11 @@ fun MarketScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(vertical = 12.dp, horizontal = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Star Button
+                                // Star Watchlist Button
                                 IconButton(
                                     onClick = {
                                         scope.launch {
@@ -390,42 +411,73 @@ fun MarketScreen(
                                             )
                                         }
                                     },
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
                                         contentDescription = "Watchlist",
-                                        tint = if (isFav) Color(0xFFFFD700) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                        modifier = Modifier.size(22.dp)
+                                        tint = if (isFav) Color(0xFFFFD700) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
 
                                 Spacer(modifier = Modifier.width(6.dp))
 
+                                // Stock Ticker & Details
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = symbol,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 17.sp
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = symbol,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 16.sp,
+                                            letterSpacing = 0.25.sp
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            shape = RoundedCornerShape(3.dp)
+                                        ) {
+                                            Text(
+                                                text = exchangeTag,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = companyName,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = 12.sp,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
+                                // Micro Trendline Sparkline
                                 MiniSparkline(
                                     isPositive = quote.change_percent >= 0,
-                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                    modifier = Modifier
+                                        .padding(horizontal = 12.dp)
+                                        .width(52.dp)
+                                        .height(24.dp)
                                 )
 
+                                // Real-time LTP & Change
                                 StockPriceBadge(
                                     price = quote.price,
-                                    changePercent = quote.change_percent
+                                    changePercent = quote.change_percent,
+                                    changeAmount = quote.change
                                 )
                             }
+
+                            // Zerodha-style hairline divider between rows
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                thickness = 0.5.dp
+                            )
                         }
                     }
                 }
