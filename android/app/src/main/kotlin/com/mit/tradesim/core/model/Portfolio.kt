@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class Portfolio(
-    val account_id: String,
+    val account_id: String = "default",
     val cash_balance: Double,
     val equity_value: Double,
     val total_portfolio_value: Double,

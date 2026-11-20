@@ -25,7 +25,11 @@ enum class TradeSimTab(val title: String, val icon: ImageVector) {
 
 @Composable
 fun TradeSimNavApp() {
-    val repository = remember { TradeSimRepository() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val repository = remember {
+        val db = com.mit.tradesim.core.database.TradeSimDatabase.getInstance(context)
+        TradeSimRepository(database = db)
+    }
     var currentTab by remember { mutableStateOf(TradeSimTab.MARKET) }
     var activeDetailSymbol by remember { mutableStateOf<String?>(null) }
 

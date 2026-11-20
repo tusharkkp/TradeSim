@@ -4,7 +4,8 @@ from decimal import Decimal
 from typing import List
 from fastapi import APIRouter, HTTPException, status
 
-from app.core.redis import get_quote
+from app.core.redis import get_quote, set_quote
+from app.services.mock_market import mock_market_worker, get_deterministic_base_price
 from app.schemas.market import (
     StockQuoteResponse,
     StockSearchResponse,
@@ -20,23 +21,69 @@ POPULAR_STOCKS = [
     {"symbol": "TSLA", "description": "Tesla, Inc."},
     {"symbol": "NVDA", "description": "NVIDIA Corporation"},
     {"symbol": "MSFT", "description": "Microsoft Corporation"},
-    {"symbol": "GOOGL", "description": "Alphabet Inc. (Class A)"},
+    {"symbol": "GOOGL", "description": "Alphabet Inc. (Google)"},
     {"symbol": "AMZN", "description": "Amazon.com, Inc."},
     {"symbol": "META", "description": "Meta Platforms, Inc."},
+    {"symbol": "NFLX", "description": "Netflix, Inc."},
+    {"symbol": "AMD", "description": "Advanced Micro Devices"},
+    {"symbol": "INTC", "description": "Intel Corporation"},
+    {"symbol": "COIN", "description": "Coinbase Global, Inc."},
+    {"symbol": "SPY", "description": "SPDR S&P 500 ETF Trust"},
+    {"symbol": "QQQ", "description": "Invesco QQQ Trust (Nasdaq 100)"},
+    {"symbol": "JPM", "description": "JPMorgan Chase & Co."},
+    {"symbol": "DIS", "description": "The Walt Disney Company"},
+    {"symbol": "BA", "description": "The Boeing Company"},
+    {"symbol": "UBER", "description": "Uber Technologies, Inc."},
+    {"symbol": "PYPL", "description": "PayPal Holdings, Inc."},
+    {"symbol": "BABA", "description": "Alibaba Group Holding"},
+    {"symbol": "ORCL", "description": "Oracle Corporation"},
+    {"symbol": "PLTR", "description": "Palantir Technologies Inc."},
+    {"symbol": "CRM", "description": "Salesforce, Inc."},
+    {"symbol": "WMT", "description": "Walmart Inc."},
+    {"symbol": "V", "description": "Visa Inc."},
+    {"symbol": "MA", "description": "Mastercard Incorporated"},
+    {"symbol": "COST", "description": "Costco Wholesale Corp"},
+    {"symbol": "BRK.B", "description": "Berkshire Hathaway Inc."},
+    {"symbol": "JNJ", "description": "Johnson & Johnson"},
+    {"symbol": "XOM", "description": "Exxon Mobil Corporation"},
+    {"symbol": "NKE", "description": "NIKE, Inc."},
+    {"symbol": "SBUX", "description": "Starbucks Corporation"},
+    {"symbol": "ADBE", "description": "Adobe Inc."},
+    {"symbol": "SPOT", "description": "Spotify Technology S.A."},
+    {"symbol": "SNAP", "description": "Snap Inc."},
+    {"symbol": "IBM", "description": "International Business Machines"},
+    {"symbol": "QCOM", "description": "QUALCOMM Incorporated"},
+    {"symbol": "CSCO", "description": "Cisco Systems, Inc."},
+    {"symbol": "TXN", "description": "Texas Instruments Inc."},
+    {"symbol": "AVGO", "description": "Broadcom Inc."},
+    {"symbol": "RIVN", "description": "Rivian Automotive, Inc."},
+    {"symbol": "ARM", "description": "Arm Holdings plc"},
+    {"symbol": "CRWD", "description": "CrowdStrike Holdings"},
+    {"symbol": "PANW", "description": "Palo Alto Networks"},
+    {"symbol": "SMCI", "description": "Super Micro Computer"},
 ]
 
 
 @router.get("/quote/{symbol}", response_model=StockQuoteResponse)
 async def get_stock_quote(symbol: str):
-    """Returns the latest quote for a stock from Redis cache."""
-    symbol = symbol.upper()
+    """
+    Returns the latest quote for a stock.
+    If the stock is not yet in cache, dynamically provisions it so ANY symbol can be traded.
+    """
+    symbol = symbol.upper().strip()
     quote = await get_quote(symbol)
 
     if not quote or "price" not in quote:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Quote not found for symbol {symbol}",
-        )
+        base_price = await mock_market_worker.register_symbol(symbol)
+        quote = {
+            "symbol": symbol,
+            "price": f"{base_price:.2f}",
+            "change": "0.00",
+            "change_percent": "0.00",
+            "volume": "1000000",
+            "timestamp": str(int(time.time() * 1000)),
+        }
+        await set_quote(symbol, quote)
 
     price = Decimal(str(quote.get("price", "0.00")))
     change = Decimal(str(quote.get("change", "0.00")))
@@ -56,13 +103,28 @@ async def get_stock_quote(symbol: str):
 
 @router.get("/search", response_model=StockSearchResponse)
 async def search_stocks(q: str):
-    """Searches stock symbols by query."""
+    """
+    Searches stock symbols by query across the full catalog.
+    If an unlisted ticker symbol is typed, allows selecting it as a dynamic stock!
+    """
     query = q.strip().upper()
+    if not query:
+        matches = [
+            StockSearchResult(symbol=s["symbol"], description=s["description"])
+            for s in POPULAR_STOCKS[:15]
+        ]
+        return StockSearchResponse(query="", results=matches)
+
     matches = [
         StockSearchResult(symbol=s["symbol"], description=s["description"])
         for s in POPULAR_STOCKS
         if query in s["symbol"] or query.lower() in s["description"].lower()
     ]
+
+    # If the user typed a ticker not in the catalog, allow them to trade it dynamically!
+    if not any(m.symbol == query for m in matches) and 1 <= len(query) <= 6 and query.isalnum():
+        matches.insert(0, StockSearchResult(symbol=query, description=f"{query} Stock"))
+
     return StockSearchResponse(query=q, results=matches)
 
 
@@ -73,7 +135,10 @@ async def get_candles(symbol: str, timeframe: str = "1D"):
     """
     symbol = symbol.upper()
     quote = await get_quote(symbol)
-    base_price = float(quote.get("price", "195.00")) if quote else 195.00
+    if quote and "price" in quote:
+        base_price = float(quote["price"])
+    else:
+        base_price = await mock_market_worker.register_symbol(symbol)
 
     timeframe_configs = {
         "1D": {"points": 36, "step_sec": 300, "volatility": 0.003},

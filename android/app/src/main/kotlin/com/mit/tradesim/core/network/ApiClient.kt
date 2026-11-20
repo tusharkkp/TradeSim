@@ -5,6 +5,7 @@ import com.mit.tradesim.core.model.Portfolio
 import com.mit.tradesim.core.model.StockQuote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -12,6 +13,19 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+@Serializable
+data class StockSearchResultItem(
+    val symbol: String,
+    val description: String,
+    val type: String = "Common Stock"
+)
+
+@Serializable
+data class StockSearchResponsePayload(
+    val query: String,
+    val results: List<StockSearchResultItem> = emptyList()
+)
 
 class ApiClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -66,6 +80,23 @@ class ApiClient(
                 val body = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
                 val quote = json.decodeFromString<StockQuote>(body)
                 Result.success(quote)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun searchStocks(query: String): Result<List<StockSearchResultItem>> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/market/search?q=${query.trim()}")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val body = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val searchResp = json.decodeFromString<StockSearchResponsePayload>(body)
+                Result.success(searchResp.results)
             }
         } catch (e: Exception) {
             Result.failure(e)

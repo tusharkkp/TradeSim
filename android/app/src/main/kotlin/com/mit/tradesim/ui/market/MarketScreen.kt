@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wifi
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
 import com.mit.tradesim.core.model.StockQuote
+import com.mit.tradesim.core.network.StockSearchResultItem
 import com.mit.tradesim.ui.components.MiniSparkline
 import com.mit.tradesim.ui.components.OrderPlacementSheet
 import com.mit.tradesim.ui.components.ServerConfigDialog
@@ -33,9 +35,46 @@ val POPULAR_COMPANIES = mapOf(
     "TSLA" to "Tesla Motors",
     "NVDA" to "NVIDIA Corporation",
     "MSFT" to "Microsoft Corp",
-    "GOOGL" to "Alphabet Inc.",
+    "GOOGL" to "Alphabet Inc. (Google)",
     "AMZN" to "Amazon.com Inc.",
-    "META" to "Meta Platforms"
+    "META" to "Meta Platforms",
+    "NFLX" to "Netflix Inc.",
+    "AMD" to "Advanced Micro Devices",
+    "INTC" to "Intel Corporation",
+    "COIN" to "Coinbase Global",
+    "SPY" to "SPDR S&P 500 ETF",
+    "QQQ" to "Invesco QQQ Trust",
+    "JPM" to "JPMorgan Chase & Co.",
+    "DIS" to "The Walt Disney Company",
+    "BA" to "The Boeing Company",
+    "UBER" to "Uber Technologies",
+    "PYPL" to "PayPal Holdings",
+    "BABA" to "Alibaba Group",
+    "ORCL" to "Oracle Corporation",
+    "PLTR" to "Palantir Technologies",
+    "CRM" to "Salesforce Inc.",
+    "WMT" to "Walmart Inc.",
+    "V" to "Visa Inc.",
+    "MA" to "Mastercard Inc.",
+    "COST" to "Costco Wholesale",
+    "BRK.B" to "Berkshire Hathaway",
+    "JNJ" to "Johnson & Johnson",
+    "XOM" to "Exxon Mobil Corp",
+    "NKE" to "NIKE Inc.",
+    "SBUX" to "Starbucks Corp",
+    "ADBE" to "Adobe Inc.",
+    "SPOT" to "Spotify Technology",
+    "SNAP" to "Snap Inc.",
+    "IBM" to "IBM Corporation",
+    "QCOM" to "QUALCOMM Inc.",
+    "CSCO" to "Cisco Systems",
+    "TXN" to "Texas Instruments",
+    "AVGO" to "Broadcom Inc.",
+    "RIVN" to "Rivian Automotive",
+    "ARM" to "Arm Holdings plc",
+    "CRWD" to "CrowdStrike Holdings",
+    "PANW" to "Palo Alto Networks",
+    "SMCI" to "Super Micro Computer"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,6 +89,7 @@ fun MarketScreen(
     val isConnected by repository.webSocketManager.isConnected.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<StockSearchResultItem>>(emptyList()) }
     var selectedQuoteForOrder by remember { mutableStateOf<StockQuote?>(null) }
     var showServerConfig by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
@@ -59,6 +99,22 @@ fun MarketScreen(
     val scope = rememberCoroutineScope()
 
     val availableCash = portfolio?.cash_balance ?: 100000.0
+
+    // Dynamic search querying the backend market catalog
+    LaunchedEffect(searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isNotEmpty()) {
+            val results = repository.searchStocks(q)
+            searchResults = results
+            results.forEach { item ->
+                if (!quotes.containsKey(item.symbol.uppercase())) {
+                    repository.fetchQuote(item.symbol)
+                }
+            }
+        } else {
+            searchResults = emptyList()
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -102,38 +158,65 @@ fun MarketScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search tickers (e.g. AAPL, NVDA)") },
+                placeholder = { Text("Search 45+ stocks or type any ticker...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Clear")
+                        }
+                    }
+                },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
             )
 
-            // Stock List
-            val displaySymbols = POPULAR_COMPANIES.keys.filter {
-                it.contains(searchQuery.trim(), ignoreCase = true) ||
-                        (POPULAR_COMPANIES[it] ?: "").contains(searchQuery.trim(), ignoreCase = true)
+            // Stock List resolution
+            val displayItems: List<Pair<String, String>> = remember(searchQuery, searchResults, quotes) {
+                val q = searchQuery.trim()
+                if (q.isNotEmpty()) {
+                    if (searchResults.isNotEmpty()) {
+                        searchResults.map { it.symbol.uppercase() to it.description }
+                    } else {
+                        val localMatches = POPULAR_COMPANIES.filter { (sym, name) ->
+                            sym.contains(q, ignoreCase = true) || name.contains(q, ignoreCase = true)
+                        }.map { it.key to it.value }
+
+                        if (localMatches.isEmpty() && q.length <= 6) {
+                            listOf(q.uppercase() to "$q Custom Stock")
+                        } else {
+                            localMatches
+                        }
+                    }
+                } else {
+                    POPULAR_COMPANIES.map { it.key to it.value }
+                }
             }
 
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
-                items(displaySymbols) { symbol ->
+                items(displayItems, key = { it.first }) { (symbol, companyName) ->
                     val quote = quotes[symbol] ?: StockQuote(
                         symbol = symbol,
                         price = 195.0,
                         change = 0.0,
                         change_percent = 0.0
                     )
-                    val companyName = POPULAR_COMPANIES[symbol] ?: symbol
 
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onStockClick(symbol) }
+                            .clickable {
+                                scope.launch {
+                                    repository.fetchQuote(symbol)
+                                }
+                                onStockClick(symbol)
+                            }
                     ) {
                         Row(
                             modifier = Modifier
