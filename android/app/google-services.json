@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "931412859231",
+    "project_id": "tradesim-platform-71f",
+    "storage_bucket": "tradesim-platform-71f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:931412859231:android:1e63322406fc20a1f5beea",
+        "android_client_info": {
+          "package_name": "com.mit.tradesim"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBisMikY7UCxndmAQNMLDYSOE4Jp89TP10"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

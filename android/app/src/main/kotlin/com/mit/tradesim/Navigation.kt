@@ -1,0 +1,77 @@
+package com.mit.tradesim
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.mit.tradesim.core.data.TradeSimRepository
+import com.mit.tradesim.ui.detail.StockDetailScreen
+import com.mit.tradesim.ui.market.MarketScreen
+import com.mit.tradesim.ui.orders.OrdersScreen
+import com.mit.tradesim.ui.portfolio.PortfolioScreen
+
+enum class TradeSimTab(val title: String, val icon: ImageVector) {
+    MARKET("Market", Icons.Default.TrendingUp),
+    PORTFOLIO("Portfolio", Icons.Default.AccountBalanceWallet),
+    ORDERS("Orders", Icons.Default.ReceiptLong)
+}
+
+@Composable
+fun TradeSimNavApp() {
+    val repository = remember { TradeSimRepository() }
+    var currentTab by remember { mutableStateOf(TradeSimTab.MARKET) }
+    var activeDetailSymbol by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        repository.start()
+    }
+
+    if (activeDetailSymbol != null) {
+        BackHandler { activeDetailSymbol = null }
+        StockDetailScreen(
+            symbol = activeDetailSymbol!!,
+            repository = repository,
+            onBack = { activeDetailSymbol = null }
+        )
+    } else {
+        Scaffold(
+            bottomBar = {
+                NavigationBar {
+                    TradeSimTab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentTab == tab,
+                            onClick = { currentTab = tab },
+                            icon = { Icon(tab.icon, contentDescription = tab.title) },
+                            label = { Text(tab.title) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Crossfade(
+                targetState = currentTab,
+                label = "tabTransition",
+                modifier = Modifier.padding(padding)
+            ) { tab ->
+                when (tab) {
+                    TradeSimTab.MARKET -> MarketScreen(
+                        repository = repository,
+                        onStockClick = { symbol -> activeDetailSymbol = symbol }
+                    )
+                    TradeSimTab.PORTFOLIO -> PortfolioScreen(
+                        repository = repository,
+                        onStockClick = { symbol -> activeDetailSymbol = symbol }
+                    )
+                    TradeSimTab.ORDERS -> OrdersScreen(repository = repository)
+                }
+            }
+        }
+    }
+}
