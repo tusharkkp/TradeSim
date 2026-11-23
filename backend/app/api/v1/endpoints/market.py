@@ -5,7 +5,7 @@ from typing import List
 from fastapi import APIRouter, HTTPException, status
 
 from app.core.redis import get_quote, set_quote
-from app.services.mock_market import mock_market_worker, get_deterministic_base_price
+from app.services.real_market import get_real_quote, get_real_candles
 from app.schemas.market import (
     StockQuoteResponse,
     StockSearchResponse,
@@ -85,20 +85,12 @@ async def get_market_screener(category: str = "ALL"):
         if cat in SECTOR_MAP and sym not in SECTOR_MAP[cat]:
             continue
 
-        raw = await get_quote(sym)
-        if raw and "price" in raw:
-            p = Decimal(str(raw["price"]))
-            ch = Decimal(str(raw.get("change", "0.00")))
-            ch_pct = Decimal(str(raw.get("change_percent", "0.00")))
-            v = int(raw.get("volume", 1000000))
-            ts = int(raw.get("timestamp", int(time.time() * 1000)))
-        else:
-            base = mock_market_worker.prices.get(sym, get_deterministic_base_price(sym))
-            p = Decimal(f"{base:.2f}")
-            ch = Decimal("0.00")
-            ch_pct = Decimal("0.00")
-            v = 1000000
-            ts = int(time.time() * 1000)
+        raw = await get_real_quote(sym)
+        p = Decimal(str(raw.get("price", "100.00")))
+        ch = Decimal(str(raw.get("change", "0.00")))
+        ch_pct = Decimal(str(raw.get("change_percent", "0.00")))
+        v = int(raw.get("volume", 1000000))
+        ts = int(raw.get("timestamp", int(time.time() * 1000)))
 
         quotes.append(
             StockQuoteResponse(
@@ -124,25 +116,12 @@ async def get_market_screener(category: str = "ALL"):
 @router.get("/quote/{symbol}", response_model=StockQuoteResponse)
 async def get_stock_quote(symbol: str):
     """
-    Returns the latest quote for a stock.
-    If the stock is not yet in cache, dynamically provisions it so ANY symbol can be traded.
+    Returns the latest real-world quote for a stock.
     """
     symbol = symbol.upper().strip()
-    quote = await get_quote(symbol)
+    quote = await get_real_quote(symbol)
 
-    if not quote or "price" not in quote:
-        base_price = await mock_market_worker.register_symbol(symbol)
-        quote = {
-            "symbol": symbol,
-            "price": f"{base_price:.2f}",
-            "change": "0.00",
-            "change_percent": "0.00",
-            "volume": "1000000",
-            "timestamp": str(int(time.time() * 1000)),
-        }
-        await set_quote(symbol, quote)
-
-    price = Decimal(str(quote.get("price", "0.00")))
+    price = Decimal(str(quote.get("price", "100.00")))
     change = Decimal(str(quote.get("change", "0.00")))
     change_pct = Decimal(str(quote.get("change_percent", "0.00")))
     vol = int(quote.get("volume", 0)) if quote.get("volume") else None
@@ -188,55 +167,10 @@ async def search_stocks(q: str):
 @router.get("/candles/{symbol}", response_model=CandlesResponse)
 async def get_candles(symbol: str, timeframe: str = "1D"):
     """
-    Returns historical/intraday OHLCV candlestick data for charting.
+    Returns authentic historical/intraday OHLCV candlestick data for charting via yfinance.
     """
-    symbol = symbol.upper()
-    quote = await get_quote(symbol)
-    if quote and "price" in quote:
-        base_price = float(quote["price"])
-    else:
-        base_price = await mock_market_worker.register_symbol(symbol)
-
-    timeframe_configs = {
-        "1D": {"points": 36, "step_sec": 300, "volatility": 0.003},
-        "1W": {"points": 35, "step_sec": 3600, "volatility": 0.006},
-        "1M": {"points": 30, "step_sec": 86400, "volatility": 0.012},
-        "1Y": {"points": 52, "step_sec": 604800, "volatility": 0.02},
-        "ALL": {"points": 80, "step_sec": 1209600, "volatility": 0.03},
-    }
-    cfg = timeframe_configs.get(timeframe.upper(), timeframe_configs["1D"])
-    num_points = cfg["points"]
-    step_sec = cfg["step_sec"]
-    vol = cfg["volatility"]
-
-    now_ts = int(time.time())
-    prices = [base_price]
-    for _ in range(num_points - 1):
-        change = random.uniform(-vol, vol)
-        prices.append(prices[-1] / (1.0 + change))
-    prices.reverse()
-
-    candles: List[CandleItem] = []
-    for i in range(num_points):
-        ts = now_ts - ((num_points - 1 - i) * step_sec)
-        c_open = prices[i]
-        c_close = prices[i] * (1.0 + random.uniform(-vol * 0.5, vol * 0.5))
-        c_high = max(c_open, c_close) * (1.0 + random.uniform(0.0005, vol * 0.8))
-        c_low = min(c_open, c_close) * (1.0 - random.uniform(0.0005, vol * 0.8))
-        vol_amount = random.randint(100000, 5000000)
-
-        candles.append(
-            CandleItem(
-                timestamp=ts,
-                open=round(c_open, 2),
-                high=round(c_high, 2),
-                low=round(c_low, 2),
-                close=round(c_close, 2),
-                volume=vol_amount,
-            )
-        )
-
-    candles[-1].close = round(base_price, 2)
+    symbol = symbol.upper().strip()
+    candles = await get_real_candles(symbol, timeframe)
 
     return CandlesResponse(
         symbol=symbol,

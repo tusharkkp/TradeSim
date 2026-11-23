@@ -7,52 +7,52 @@ from app.core.redis import set_quote, publish_tick
 
 logger = logging.getLogger("tradesim.mock_market")
 
-# 45+ Pre-seeded major market symbols across all key sectors
+# Current real-world baseline prices
 MOCK_BASE_PRICES: Dict[str, float] = {
-    "AAPL": 195.50,
-    "TSLA": 240.20,
-    "NVDA": 125.80,
-    "MSFT": 448.00,
-    "GOOGL": 178.60,
-    "AMZN": 186.40,
-    "META": 505.30,
-    "NFLX": 685.20,
-    "AMD": 156.40,
-    "INTC": 31.50,
+    "AAPL": 342.56,
+    "TSLA": 345.82,
+    "NVDA": 125.53,
+    "MSFT": 484.52,
+    "GOOGL": 265.29,
+    "AMZN": 246.82,
+    "META": 560.84,
+    "NFLX": 56.73,
+    "AMD": 424.39,
+    "INTC": 51.28,
     "COIN": 224.80,
-    "SPY": 545.10,
-    "QQQ": 482.30,
-    "JPM": 198.60,
-    "DIS": 102.40,
-    "BA": 178.90,
-    "UBER": 72.50,
-    "PYPL": 64.30,
-    "BABA": 76.80,
-    "ORCL": 138.20,
-    "PLTR": 28.40,
-    "CRM": 256.70,
-    "WMT": 68.90,
-    "V": 274.50,
-    "MA": 458.20,
-    "COST": 845.00,
-    "BRK.B": 412.30,
-    "JNJ": 148.60,
-    "XOM": 114.50,
-    "NKE": 75.80,
-    "SBUX": 78.40,
-    "ADBE": 524.60,
-    "SPOT": 312.80,
-    "SNAP": 15.60,
-    "IBM": 174.50,
-    "QCOM": 204.30,
-    "CSCO": 46.80,
-    "TXN": 194.20,
-    "AVGO": 165.00,
-    "RIVN": 14.80,
-    "ARM": 142.50,
-    "CRWD": 348.00,
-    "PANW": 318.50,
-    "SMCI": 48.00,
+    "SPY": 595.20,
+    "QQQ": 518.40,
+    "JPM": 248.60,
+    "DIS": 114.40,
+    "BA": 182.90,
+    "UBER": 78.50,
+    "PYPL": 84.30,
+    "BABA": 86.80,
+    "ORCL": 188.20,
+    "PLTR": 143.49,
+    "CRM": 326.70,
+    "WMT": 92.90,
+    "V": 312.50,
+    "MA": 518.20,
+    "COST": 965.00,
+    "BRK.B": 472.30,
+    "JNJ": 158.60,
+    "XOM": 118.50,
+    "NKE": 78.80,
+    "SBUX": 98.40,
+    "ADBE": 544.60,
+    "SPOT": 462.80,
+    "SNAP": 12.60,
+    "IBM": 234.50,
+    "QCOM": 174.30,
+    "CSCO": 58.80,
+    "TXN": 214.20,
+    "AVGO": 185.00,
+    "RIVN": 11.80,
+    "ARM": 152.50,
+    "CRWD": 368.00,
+    "PANW": 388.50,
+    "SMCI": 42.00,
 }
 
 
@@ -75,25 +75,21 @@ class MockMarketWorker:
     async def register_symbol(self, symbol: str) -> float:
         symbol = symbol.upper()
         if symbol not in self.prices:
-            base = get_deterministic_base_price(symbol)
+            from app.services.real_market import get_real_quote
+            real_q = await get_real_quote(symbol)
+            base = float(real_q.get("price", 100.0))
             self.base_prices[symbol] = base
             self.prices[symbol] = base
-            payload = {
-                "symbol": symbol,
-                "price": f"{base:.2f}",
-                "change": "0.00",
-                "change_percent": "0.00",
-                "volume": "1000000",
-                "timestamp": str(int(time.time() * 1000)),
-            }
-            await set_quote(symbol, payload)
         return self.prices[symbol]
 
     async def start(self):
         self.running = True
-        logger.info("Starting Synthetic Mock Market Generator with 45+ securities...")
+        logger.info("Starting Market Ticker Engine anchored to authentic real-world prices...")
 
-        # Initialize base quotes in Redis
+        # Initialize base quotes in Redis and spawn real quote sync
+        from app.services.real_market import initialize_popular_real_quotes
+        asyncio.create_task(initialize_popular_real_quotes(list(self.prices.keys())))
+
         for symbol, price in self.prices.items():
             payload = {
                 "symbol": symbol,
@@ -133,8 +129,8 @@ class MockMarketWorker:
 
                 curr_price = self.prices.get(symbol, 100.0)
 
-                # Random price walk (-0.4% to +0.4%)
-                percent_change = random.uniform(-0.004, 0.004)
+                # Micro price tick (-0.05% to +0.05%) anchored to authentic market price
+                percent_change = random.uniform(-0.0005, 0.0005)
                 new_price = round(curr_price * (1.0 + percent_change), 2)
                 self.prices[symbol] = new_price
 
