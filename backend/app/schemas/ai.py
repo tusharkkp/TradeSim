@@ -1,0 +1,36 @@
+from typing import List, Optional, Dict
+from pydantic import BaseModel, Field
+import time
+
+
+class TradeSetup(BaseModel):
+    symbol: str
+    company_name: str
+    action: str = Field(..., description="BUY, SELL, or HOLD")
+    current_price: float
+    entry_min: float
+    entry_max: float
+    target_price: float
+    stop_loss: float
+    risk_reward_ratio: str
+    ml_win_probability: float = Field(..., description="Probability between 0.0 and 100.0%")
+    confidence_score: int = Field(..., description="Score out of 100")
+    time_horizon: str = "Swing (1-3 Weeks)"
+    rsi: float
+    macd_signal: str
+    trend: str
+    key_catalysts: List[str] = Field(default_factory=list)
+    risk_factors: List[str] = Field(default_factory=list)
+
+
+class AIChatRequest(BaseModel):
+    message: str
+    active_symbol: Optional[str] = None
+    history: Optional[List[Dict[str, str]]] = None
+
+
+class AIChatResponse(BaseModel):
+    reply: str
+    trade_setup: Optional[TradeSetup] = None
+    suggested_chips: List[str] = Field(default_factory=list)
+    timestamp: int = Field(default_factory=lambda: int(time.time() * 1000))

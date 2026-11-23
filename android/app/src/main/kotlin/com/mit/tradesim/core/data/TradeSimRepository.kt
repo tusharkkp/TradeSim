@@ -408,4 +408,13 @@ class TradeSimRepository(
             positions = updatedPositions
         )
     }
+
+    // Trade AI Copilot
+    suspend fun sendAIChat(request: com.mit.tradesim.core.model.AIChatRequest): Result<com.mit.tradesim.core.model.AIChatResponse> {
+        return apiClient.sendAIChat(request)
+    }
+
+    suspend fun getAIStockAnalysis(symbol: String): Result<com.mit.tradesim.core.model.TradeSetup> {
+        return apiClient.getAIStockAnalysis(symbol)
+    }
 }

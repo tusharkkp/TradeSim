@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     FINNHUB_API_KEY: str = ""
     FINNHUB_WS_URL: str = "wss://ws.finnhub.io"
 
+    # Groq AI
+    GROQ_API_KEY: str = "your_groq_api_key_here"
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
+
     # Firebase Auth
     FIREBASE_PROJECT_ID: str = "tradesim-platform-71f"
     FIREBASE_CREDENTIALS_PATH: Optional[str] = None

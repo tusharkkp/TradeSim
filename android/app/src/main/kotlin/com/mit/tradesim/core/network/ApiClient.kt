@@ -406,5 +406,42 @@ class ApiClient(
             Result.failure(e)
         }
     }
+
+    suspend fun sendAIChat(requestPayload: com.mit.tradesim.core.model.AIChatRequest): Result<com.mit.tradesim.core.model.AIChatResponse> = withContext(Dispatchers.IO) {
+        try {
+            val bodyStr = json.encodeToString(com.mit.tradesim.core.model.AIChatRequest.serializer(), requestPayload)
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/ai/chat")
+                .header("Authorization", authHeader)
+                .post(bodyStr.toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val resBody = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val aiResponse = json.decodeFromString<com.mit.tradesim.core.model.AIChatResponse>(resBody)
+                Result.success(aiResponse)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getAIStockAnalysis(symbol: String): Result<com.mit.tradesim.core.model.TradeSetup> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/ai/analyze/${symbol.uppercase()}")
+                .header("Authorization", authHeader)
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val resBody = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val setup = json.decodeFromString<com.mit.tradesim.core.model.TradeSetup>(resBody)
+                Result.success(setup)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
 
