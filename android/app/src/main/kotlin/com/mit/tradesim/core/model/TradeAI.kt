@@ -31,10 +31,31 @@ data class TradeSetup(
 )
 
 @Serializable
+data class AIPositionContext(
+    val symbol: String,
+    val shares: Double,
+    val average_price: Double,
+    val current_price: Double,
+    val pnl: Double,
+    val pnl_percent: Double
+)
+
+@Serializable
+data class AIPortfolioContext(
+    val cash_balance: Double,
+    val equity_value: Double,
+    val total_value: Double,
+    val day_pnl: Double,
+    val day_pnl_percent: Double,
+    val positions: List<AIPositionContext> = emptyList()
+)
+
+@Serializable
 data class AIChatRequest(
     val message: String,
     val active_symbol: String? = null,
-    val history: List<AIChatHistoryItem>? = null
+    val history: List<AIChatHistoryItem>? = null,
+    val portfolio_context: AIPortfolioContext? = null
 )
 
 @Serializable

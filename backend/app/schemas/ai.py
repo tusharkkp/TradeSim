@@ -30,10 +30,29 @@ class TradeSetup(BaseModel):
     risk_factors: List[str] = Field(default_factory=list)
 
 
+class AIPositionContext(BaseModel):
+    symbol: str
+    shares: float
+    average_price: float
+    current_price: float
+    pnl: float
+    pnl_percent: float
+
+
+class AIPortfolioContext(BaseModel):
+    cash_balance: float
+    equity_value: float
+    total_value: float
+    day_pnl: float
+    day_pnl_percent: float
+    positions: List[AIPositionContext] = Field(default_factory=list)
+
+
 class AIChatRequest(BaseModel):
     message: str
     active_symbol: Optional[str] = None
     history: Optional[List[Dict[str, str]]] = None
+    portfolio_context: Optional[AIPortfolioContext] = None
 
 
 class AIChatResponse(BaseModel):

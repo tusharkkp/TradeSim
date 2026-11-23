@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,8 +40,11 @@ import com.mit.tradesim.ui.components.NotificationCenterSheet
 import com.mit.tradesim.ui.components.OrderPlacementSheet
 import com.mit.tradesim.ui.components.ServerConfigDialog
 import com.mit.tradesim.ui.components.StockPriceBadge
+import com.mit.tradesim.ui.theme.NeonMintGreen
 import com.mit.tradesim.ui.theme.TradingGreen
+import com.mit.tradesim.ui.theme.TradingRed
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 val POPULAR_COMPANIES = mapOf(
     "AAPL" to "Apple Inc.",
@@ -151,6 +155,10 @@ fun MarketScreen(
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
+                ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("TradeSim", fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -370,7 +378,8 @@ fun MarketScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 4.dp)
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(displayItems, key = { it.first }) { (symbol, companyName) ->
                         val quote = quotes[symbol] ?: StockQuote(
@@ -380,25 +389,30 @@ fun MarketScreen(
                             change_percent = 0.0
                         )
                         val isFav = watchlistSymbols.contains(symbol.uppercase())
+                        val isPositive = quote.change >= 0
 
-                        Column(
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    scope.launch {
-                                        repository.fetchQuote(symbol)
-                                    }
+                                    scope.launch { repository.fetchQuote(symbol) }
                                     onStockClick(symbol)
                                 }
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Star Watchlist Button
+                                // Star Watchlist Button (compact 28dp)
                                 IconButton(
                                     onClick = {
                                         scope.launch {
@@ -408,63 +422,87 @@ fun MarketScreen(
                                             )
                                         }
                                     },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
                                         contentDescription = "Watchlist",
                                         tint = if (isFav) Color(0xFFFFD700) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
 
                                 Spacer(modifier = Modifier.width(4.dp))
 
-                                // Company Logo
-                                CompanyLogo(symbol = symbol, size = 36.dp)
+                                // Company Logo & Ticker Info (Proportional weight 1.3f)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1.3f)
+                                ) {
+                                    CompanyLogo(symbol = symbol, size = 36.dp)
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = symbol,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(1.dp))
+                                        Text(
+                                            text = companyName,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
 
-                                Spacer(modifier = Modifier.width(10.dp))
-
-                                // Stock Ticker & Details (Clean flat design without NASDAQ tag)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = symbol,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        letterSpacing = 0.25.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = companyName,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                // Center Mini Sparkline (Proportional weight 0.8f)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(0.8f)
+                                        .height(28.dp)
+                                        .padding(horizontal = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    MiniSparkline(
+                                        isPositive = isPositive,
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                 }
 
-                                // Micro Trendline Sparkline
-                                MiniSparkline(
-                                    isPositive = quote.change_percent >= 0,
-                                    modifier = Modifier
-                                        .padding(horizontal = 12.dp)
-                                        .width(52.dp)
-                                        .height(24.dp)
-                                )
-
-                                // Real-time LTP & Change
-                                StockPriceBadge(
-                                    price = quote.price,
-                                    changePercent = quote.change_percent,
-                                    changeAmount = quote.change
-                                )
+                                // Right Price & Change (Proportional weight 1.0f)
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = String.format(Locale.US, "$%,.2f", quote.price),
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 14.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = if (isPositive) "▲" else "▼",
+                                            fontSize = 9.sp,
+                                            color = if (isPositive) NeonMintGreen else TradingRed
+                                        )
+                                        Spacer(modifier = Modifier.width(2.dp))
+                                        Text(
+                                            text = String.format(Locale.US, "%+.2f%%", quote.change_percent),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = if (isPositive) NeonMintGreen else TradingRed
+                                        )
+                                    }
+                                }
                             }
-
-                            // Zerodha-style hairline divider between rows
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                thickness = 0.5.dp
-                            )
                         }
                     }
                 }

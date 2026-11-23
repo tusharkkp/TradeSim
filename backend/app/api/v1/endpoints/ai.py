@@ -20,6 +20,7 @@ async def chat_with_trade_ai(request: AIChatRequest):
             message=request.message,
             active_symbol=request.active_symbol,
             history=request.history,
+            portfolio_context=request.portfolio_context,
         )
         return response
     except Exception as e:

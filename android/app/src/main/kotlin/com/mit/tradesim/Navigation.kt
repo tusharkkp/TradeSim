@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.BarChart
@@ -122,6 +123,7 @@ fun TradeSimBottomBar(
     modifier: Modifier = Modifier
 ) {
     Surface(
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         color = MaterialTheme.colorScheme.surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
         tonalElevation = 8.dp,
@@ -131,7 +133,7 @@ fun TradeSimBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(vertical = 4.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceAround
         ) {
@@ -151,16 +153,16 @@ fun TradeSimBottomBar(
                 onClick = { onTabSelected(TradeSimTab.MARKET) }
             )
 
-            // 3. Trade AI (Center Floating Elevated Button)
+            // 3. Trade AI (Center Circular Button - fully contained, no clipping)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .offset(y = (-8).dp)
                     .clickable { onTabSelected(TradeSimTab.TRADE_AI) }
+                    .padding(horizontal = 4.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(
                             brush = Brush.radialGradient(

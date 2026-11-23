@@ -4,7 +4,7 @@ import logging
 from typing import Optional, List, Dict, Tuple
 from groq import AsyncGroq
 from app.core.config import settings
-from app.schemas.ai import AIChatResponse, TradeSetup
+from app.schemas.ai import AIChatResponse, TradeSetup, AIPortfolioContext
 from app.services.quant_engine import generate_trade_setup, TICKER_NAMES
 
 logger = logging.getLogger(__name__)
@@ -76,6 +76,7 @@ class GroqAdvisorService:
         message: str,
         active_symbol: Optional[str] = None,
         history: Optional[List[Dict[str, str]]] = None,
+        portfolio_context: Optional[AIPortfolioContext] = None,
     ) -> AIChatResponse:
         """
         Processes a user trading prompt, runs the Quant & ML pipeline if a stock is referenced,
@@ -103,9 +104,11 @@ class GroqAdvisorService:
             "   | MACD Alignment | Bullish | Positive histogram expansion |\n"
             "   | Volume Bias | Institutional | Above average 20-day volume |\n"
             "   | ML Probability | Favorable | 65% directional win rate |\n"
+            "   CRITICAL: Never put asterisks (**) inside table cells or headers.\n"
             "2. Tactical Game Plan: 2-3 concise sentences explaining the entry trigger and profit-taking strategy.\n"
-            "3. Invalidation & Risk: 1 sentence on the exact failure level and key risks.\n"
-            "4. Be direct, objective, and professional. Never use emojis. Complete all sentences fully."
+            "3. Portfolio Tailoring: If user portfolio context is present, recommend specific position sizing or share count based on their available cash balance and risk parameters.\n"
+            "4. Invalidation & Risk: 1 sentence on the exact failure level and key risks.\n"
+            "5. Be direct, objective, and professional. Never use emojis. Complete all sentences fully."
         )
 
         messages = [{"role": "system", "content": system_instruction}]
@@ -115,6 +118,27 @@ class GroqAdvisorService:
                 messages.append({"role": item.get("role", "user"), "content": item.get("content", "")})
 
         user_prompt_content = message
+
+        # Inject portfolio context if available
+        portfolio_prompt = ""
+        if portfolio_context:
+            pos_lines = []
+            for p in portfolio_context.positions[:8]:
+                pnl_sign = "+" if p.pnl >= 0 else ""
+                pos_lines.append(f"  * {p.symbol}: {p.shares:.2f} shares @ avg ${p.average_price:.2f} (LTP: ${p.current_price:.2f}, PnL: {pnl_sign}${p.pnl:.2f})")
+            pos_text = "\n".join(pos_lines) if pos_lines else "  * No open equity positions."
+            portfolio_prompt = (
+                f"\n[User Live Portfolio Context]:\n"
+                f"- Available Cash: ${portfolio_context.cash_balance:,.2f}\n"
+                f"- Equity Holdings Value: ${portfolio_context.equity_value:,.2f}\n"
+                f"- Total Net Worth: ${portfolio_context.total_value:,.2f}\n"
+                f"- Day PnL: {portfolio_context.day_pnl:+,.2f} ({portfolio_context.day_pnl_percent:+.2f}%)\n"
+                f"- Current Active Positions:\n{pos_text}\n"
+                f"TAILORING REQUIREMENT: Ground your trading recommendation in this specific account. "
+                f"Specifically recommend an exact position size or share count suitable for their available cash (e.g. risking 2-5% of total capital), "
+                f"and advise whether this trade aligns or conflicts with their current portfolio risk exposure."
+            )
+
         if trade_setup:
             quant_context = (
                 f"\n[Quantitative & ML Engine Data for {trade_setup.symbol}]:\n"
@@ -135,7 +159,9 @@ class GroqAdvisorService:
                 f"- Key Catalysts: {', '.join(trade_setup.key_catalysts)}\n"
                 f"- Key Risks: {', '.join(trade_setup.risk_factors)}\n"
             )
-            user_prompt_content = f"{message}\n\n{quant_context}\nProvide an executive decision table and tactical trading plan."
+            user_prompt_content = f"{message}\n\n{portfolio_prompt}\n\n{quant_context}\nProvide an executive decision table, personalized position size, and tactical trading plan."
+        elif portfolio_prompt:
+            user_prompt_content = f"{message}\n\n{portfolio_prompt}\nProvide an institutional analysis considering this portfolio."
 
         messages.append({"role": "user", "content": user_prompt_content})
 

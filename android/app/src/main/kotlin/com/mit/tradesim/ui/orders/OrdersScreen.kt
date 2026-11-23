@@ -1,8 +1,10 @@
 package com.mit.tradesim.ui.orders
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,6 +58,10 @@ fun OrdersScreen(
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
+                ),
                 title = { Text("Order Book & History", fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(onClick = { scope.launch { repository.refreshOrders() } }) {
@@ -71,19 +77,21 @@ fun OrdersScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Filter Tabs (Zerodha Kite Orders style)
-            Row(
+            // Filter Tabs (Slidable horizontally so Cancelled never wraps)
+            LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(
+                val filterList = listOf(
                     "ALL" to "All (${orders.size})",
                     "FILLED" to "Executed",
                     "PENDING" to "Open",
                     "CANCELLED" to "Cancelled"
-                ).forEach { (filterKey, label) ->
+                )
+                items(filterList) { (filterKey, label) ->
                     FilterChip(
                         selected = selectedFilter == filterKey,
                         onClick = { selectedFilter = filterKey },
@@ -117,7 +125,7 @@ fun OrdersScreen(
                         .fillMaxSize()
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 10.dp)
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp)
                 ) {
                     items(filteredOrders, key = { it.id }) { order ->
                         val isBuy = order.side == "BUY"
@@ -133,11 +141,10 @@ fun OrdersScreen(
                             else -> TradingRed
                         }
 
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                            ),
-                            shape = RoundedCornerShape(12.dp),
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {

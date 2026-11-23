@@ -38,8 +38,10 @@ import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
 import com.mit.tradesim.core.database.entity.AIChatSessionEntity
 import com.mit.tradesim.core.model.*
+import com.mit.tradesim.ui.components.CompanyLogo
 import com.mit.tradesim.ui.components.FormattedMarkdownText
 import com.mit.tradesim.ui.components.OrderPlacementSheet
+import com.mit.tradesim.ui.theme.NeonMintGreen
 import com.mit.tradesim.ui.theme.TradingGreen
 import com.mit.tradesim.ui.theme.TradingRed
 import kotlinx.coroutines.launch
@@ -111,9 +113,36 @@ fun TradeAIScreen(
                 )
             }
 
+            val portfolioContext = portfolio?.let { p ->
+                val posList = p.positions.map { pos ->
+                    val cp = pos.current_price ?: pos.average_entry_price
+                    val upnl = pos.unrealized_pnl ?: 0.0
+                    val upnlPct = pos.unrealized_pnl_percent ?: 0.0
+                    AIPositionContext(
+                        symbol = pos.symbol,
+                        shares = pos.shares,
+                        average_price = pos.average_entry_price,
+                        current_price = cp,
+                        pnl = upnl,
+                        pnl_percent = upnlPct
+                    )
+                }
+                val eq = p.equity_value
+                val cash = p.cash_balance
+                AIPortfolioContext(
+                    cash_balance = cash,
+                    equity_value = eq,
+                    total_value = cash + eq,
+                    day_pnl = p.day_pnl ?: 0.0,
+                    day_pnl_percent = p.day_pnl_percent ?: 0.0,
+                    positions = posList
+                )
+            }
+
             val request = AIChatRequest(
                 message = userQuery,
-                history = historyPayload
+                history = historyPayload,
+                portfolio_context = portfolioContext
             )
 
             val result = repository.sendAIChat(request)
@@ -379,7 +408,7 @@ fun TradeAIScreen(
                         )
                     }
 
-                    Button(
+                    FilledIconButton(
                         onClick = {
                             repository.createNewChatSession()
                             showSessionSheet = false
@@ -387,16 +416,18 @@ fun TradeAIScreen(
                                 if (messages.isNotEmpty()) listState.scrollToItem(0)
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = NeonMintGreen,
+                            contentColor = Color.Black
+                        ),
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                            contentDescription = "New Chat",
+                            modifier = Modifier.size(20.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("New Chat", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -700,27 +731,36 @@ private fun TradeSetupCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    CompanyLogo(symbol = setup.symbol, size = 36.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = setup.symbol,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = String.format(Locale.US, "$%,.2f", setup.current_price),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                         Text(
-                            text = setup.symbol,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = String.format(Locale.US, "$%,.2f", setup.current_price),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = setup.company_name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = setup.company_name,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
 
                 Surface(
@@ -751,23 +791,28 @@ private fun TradeSetupCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3-Box Key Metrics Grid
+            // 3-Box Key Metrics Grid (Proportionally balanced equal weights)
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         MetricItem(
                             label = "Suggested Entry",
                             value = String.format(Locale.US, "$%.2f", setup.entry_min),
                             subValue = String.format(Locale.US, "- $%.2f", setup.entry_max),
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                    }
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         MetricItem(
                             label = "Target (TP)",
                             value = String.format(Locale.US, "$%.2f", setup.target_price),
@@ -778,6 +823,8 @@ private fun TradeSetupCard(
                             ),
                             color = TradingGreen
                         )
+                    }
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                         MetricItem(
                             label = "Stop Loss (SL)",
                             value = String.format(Locale.US, "$%.2f", setup.stop_loss),
@@ -792,7 +839,7 @@ private fun TradeSetupCard(
                 }
             }
 
-            // 52-Week Range Bar
+            // 52-Week Range Bar (Cleanly centered indicator, no edge clipping)
             if (setup.fifty_two_week_high > setup.fifty_two_week_low && setup.fifty_two_week_low > 0) {
                 Spacer(modifier = Modifier.height(10.dp))
                 val range = setup.fifty_two_week_high - setup.fifty_two_week_low
@@ -822,27 +869,39 @@ private fun TradeSetupCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    BoxWithConstraints(
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .height(12.dp),
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        val totalWidth = maxWidth
+                        // Background track
                         Box(
                             modifier = Modifier
-                                .fillMaxHeight()
-                                .width(totalWidth * fraction)
-                                .background(accentColor.copy(alpha = 0.5f))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .offset(x = (totalWidth * fraction) - 4.dp, y = (-1).dp)
-                                .background(accentColor, CircleShape)
-                        )
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(fraction)
+                                    .background(accentColor.copy(alpha = 0.5f))
+                            )
+                        }
+                        // Indicator dot thumb
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val dotOffset = (maxWidth - 8.dp) * fraction
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = dotOffset)
+                                    .size(8.dp)
+                                    .background(accentColor, CircleShape)
+                                    .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                            )
+                        }
                     }
                 }
             }

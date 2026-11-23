@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.auth.AuthManager
@@ -80,6 +81,10 @@ fun PortfolioScreen(
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
+                ),
                 title = { Text("Portfolio & Performance", fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(onClick = {
@@ -100,7 +105,7 @@ fun PortfolioScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(bottom = 24.dp)
+            contentPadding = PaddingValues(bottom = 88.dp)
         ) {
             // 1. User Profile Header Row
             item {
@@ -308,23 +313,30 @@ fun PortfolioScreen(
                     val pnlTextColor = if (posPositive) TradingGreen else TradingRed
                     val currPrice = pos.current_price ?: pos.average_entry_price
 
-                    Column(
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(vertical = 4.dp)
                             .clickable { onStockClick(pos.symbol) }
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 12.dp, horizontal = 4.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CompanyLogo(symbol = pos.symbol, size = 36.dp)
+                            CompanyLogo(symbol = pos.symbol, size = 38.dp)
 
                             Spacer(modifier = Modifier.width(10.dp))
 
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1.2f)) {
                                 Text(
                                     text = pos.symbol,
                                     fontWeight = FontWeight.Bold,
@@ -334,11 +346,16 @@ fun PortfolioScreen(
                                 Text(
                                     text = "${String.format(Locale.US, "%.2f", pos.shares)} qty • Avg. $${String.format(Locale.US, "%.2f", pos.average_entry_price)}",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
-                            Column(horizontalAlignment = Alignment.End) {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Text(
                                     text = String.format(Locale.US, "$%,.2f", pos.shares * currPrice),
                                     fontWeight = FontWeight.Bold,
@@ -350,11 +367,11 @@ fun PortfolioScreen(
                                     text = String.format(Locale.US, "%s$%.2f (%s%.2f%%)", posPrefix, pnl, posPrefix, pnlPct),
                                     color = pnlTextColor,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp
+                                    fontSize = 11.sp
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
 
                             OutlinedButton(
                                 onClick = {
@@ -365,18 +382,13 @@ fun PortfolioScreen(
                                     selectedQuoteForSell = Pair(q, pos.shares)
                                 },
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = TradingRed),
-                                shape = RoundedCornerShape(6.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                 modifier = Modifier.height(32.dp)
                             ) {
                                 Text("SELL", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             }
                         }
-
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                            thickness = 0.5.dp
-                        )
                     }
                 }
             }

@@ -298,33 +298,37 @@ private fun parseTable(lines: List<String>): TableBlockData? {
     }
 
     if (cleanRows.size < 2) return null
-    val headers = cleanRows[0]
-    val dataRows = cleanRows.drop(1)
+    val headers = cleanRows[0].map { it.replace("**", "").replace("*", "").trim() }
+    val dataRows = cleanRows.drop(1).map { row -> row.map { cell -> cell.trim() } }
     return TableBlockData(headers = headers, rows = dataRows)
 }
 
 private fun buildAnnotatedStringWithBold(input: String, baseColor: Color): AnnotatedString {
+    val sanitized = input.trim()
     return buildAnnotatedString {
         var cursor = 0
         val regex = Regex("""\*\*(.*?)\*\*""")
-        val matches = regex.findAll(input)
+        val matches = regex.findAll(sanitized)
 
         for (match in matches) {
             val start = match.range.first
             val end = match.range.last + 1
 
             if (start > cursor) {
-                append(input.substring(cursor, start))
+                val normalText = sanitized.substring(cursor, start).replace("**", "")
+                append(normalText)
             }
 
-            val boldContent = match.groupValues[1]
+            val boldContent = match.groupValues[1].replace("**", "")
             pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = baseColor))
             append(boldContent)
             pop()
+            cursor = end
         }
 
-        if (cursor < input.length) {
-            append(input.substring(cursor))
+        if (cursor < sanitized.length) {
+            val trailingText = sanitized.substring(cursor).replace("**", "")
+            append(trailingText)
         }
     }
 }

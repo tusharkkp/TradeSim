@@ -105,6 +105,10 @@ fun HomeScreen(
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
+                ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Canvas(modifier = Modifier.size(28.dp)) {
@@ -161,10 +165,13 @@ fun HomeScreen(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = 88.dp,
+                start = 16.dp,
+                end = 16.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. Greeting
@@ -685,22 +692,31 @@ private fun BentoGrid(
                 },
                 onClick = { onNavigateTab(TradeSimTab.MARKET) },
                 backgroundIllustration = {
-                    // Green wave sparkline
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val w = size.width
-                        val h = size.height
-                        val wave = Path().apply {
-                            moveTo(0f, h * 0.85f)
-                            cubicTo(w * 0.3f, h * 0.95f, w * 0.6f, h * 0.45f, w, h * 0.35f)
+                    // Green wave sparkline neatly placed at bottom-right
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.BottomEnd
+                    ) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth(0.7f)
+                                .height(52.dp)
+                        ) {
+                            val w = size.width
+                            val h = size.height
+                            val wave = Path().apply {
+                                moveTo(0f, h * 0.9f)
+                                cubicTo(w * 0.35f, h * 0.95f, w * 0.65f, h * 0.45f, w, h * 0.2f)
+                            }
+                            val waveFill = Path().apply {
+                                addPath(wave)
+                                lineTo(w, h)
+                                lineTo(0f, h)
+                                close()
+                            }
+                            drawPath(waveFill, Brush.verticalGradient(listOf(NeonMintGreen.copy(alpha = 0.22f), Color.Transparent)))
+                            drawPath(wave, NeonMintGreen, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
                         }
-                        val waveFill = Path().apply {
-                            addPath(wave)
-                            lineTo(w, h)
-                            lineTo(0f, h)
-                            close()
-                        }
-                        drawPath(waveFill, Brush.verticalGradient(listOf(NeonMintGreen.copy(alpha = 0.22f), Color.Transparent)))
-                        drawPath(wave, NeonMintGreen, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
                     }
                 }
             )
@@ -720,14 +736,14 @@ private fun BentoGrid(
                 },
                 onClick = { onNavigateTab(TradeSimTab.TRADE_AI) },
                 backgroundIllustration = {
-                    // Modern 3D AI Orbit Graphic
+                    // Modern 3D AI Orbit Graphic strictly at bottom-right
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = 6.dp, end = 6.dp),
+                            .padding(bottom = 8.dp, end = 8.dp),
                         contentAlignment = Alignment.BottomEnd
                     ) {
-                        Canvas(modifier = Modifier.size(56.dp)) {
+                        Canvas(modifier = Modifier.size(48.dp)) {
                             val w = size.width
                             val h = size.height
 
@@ -783,29 +799,32 @@ private fun BentoGrid(
                 },
                 onClick = { onNavigateTab(TradeSimTab.ORDERS) },
                 backgroundIllustration = {
-                    // Mini glowing candlesticks
-                    Canvas(
+                    // Mini glowing candlesticks strictly at bottom-right
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = 8.dp, end = 8.dp)
+                            .padding(bottom = 10.dp, end = 8.dp),
+                        contentAlignment = Alignment.BottomEnd
                     ) {
-                        val w = size.width
-                        val h = size.height
-                        val startX = w * 0.45f
-                        val gap = 12.dp.toPx()
-                        val candleW = 6.dp.toPx()
+                        Canvas(modifier = Modifier.size(width = 46.dp, height = 38.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            val startX = 6.dp.toPx()
+                            val gap = 13.dp.toPx()
+                            val candleW = 5.dp.toPx()
 
-                        // Candle 1 (Green)
-                        drawLine(NeonMintGreen, Offset(startX, h * 0.60f), Offset(startX, h * 0.95f), strokeWidth = 1.5.dp.toPx())
-                        drawRect(NeonMintGreen, topLeft = Offset(startX - candleW / 2, h * 0.68f), size = Size(candleW, h * 0.20f))
+                            // Candle 1 (Green)
+                            drawLine(NeonMintGreen, Offset(startX, h * 0.35f), Offset(startX, h * 0.95f), strokeWidth = 1.5.dp.toPx())
+                            drawRect(NeonMintGreen, topLeft = Offset(startX - candleW / 2, h * 0.45f), size = Size(candleW, h * 0.35f))
 
-                        // Candle 2 (Red)
-                        drawLine(TradingRed, Offset(startX + gap, h * 0.50f), Offset(startX + gap, h * 0.85f), strokeWidth = 1.5.dp.toPx())
-                        drawRect(TradingRed, topLeft = Offset(startX + gap - candleW / 2, h * 0.55f), size = Size(candleW, h * 0.18f))
+                            // Candle 2 (Red)
+                            drawLine(TradingRed, Offset(startX + gap, h * 0.25f), Offset(startX + gap, h * 0.85f), strokeWidth = 1.5.dp.toPx())
+                            drawRect(TradingRed, topLeft = Offset(startX + gap - candleW / 2, h * 0.32f), size = Size(candleW, h * 0.35f))
 
-                        // Candle 3 (Green tall)
-                        drawLine(NeonMintGreen, Offset(startX + gap * 2, h * 0.40f), Offset(startX + gap * 2, h * 0.80f), strokeWidth = 1.5.dp.toPx())
-                        drawRect(NeonMintGreen, topLeft = Offset(startX + gap * 2 - candleW / 2, h * 0.45f), size = Size(candleW, h * 0.25f))
+                            // Candle 3 (Green tall)
+                            drawLine(NeonMintGreen, Offset(startX + gap * 2, h * 0.1f), Offset(startX + gap * 2, h * 0.80f), strokeWidth = 1.5.dp.toPx())
+                            drawRect(NeonMintGreen, topLeft = Offset(startX + gap * 2 - candleW / 2, h * 0.2f), size = Size(candleW, h * 0.45f))
+                        }
                     }
                 }
             )
@@ -825,48 +844,51 @@ private fun BentoGrid(
                 },
                 onClick = { onNavigateTab(TradeSimTab.PORTFOLIO) },
                 backgroundIllustration = {
-                    // Vibrant segmented donut ring
-                    Canvas(
+                    // Vibrant segmented donut ring strictly at bottom-right
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = 6.dp, end = 6.dp)
+                            .padding(bottom = 8.dp, end = 8.dp),
+                        contentAlignment = Alignment.BottomEnd
                     ) {
-                        val w = size.width
-                        val h = size.height
-                        val radius = 18.dp.toPx()
-                        val stroke = 6.dp.toPx()
-                        val center = Offset(w - 28.dp.toPx(), h - 28.dp.toPx())
+                        Canvas(modifier = Modifier.size(46.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            val radius = 17.dp.toPx()
+                            val stroke = 5.5.dp.toPx()
+                            val center = Offset(w * 0.5f, h * 0.5f)
 
-                        // Mint green segment
-                        drawArc(
-                            color = NeonMintGreen,
-                            startAngle = 0f,
-                            sweepAngle = 140f,
-                            useCenter = false,
-                            topLeft = Offset(center.x - radius, center.y - radius),
-                            size = Size(radius * 2, radius * 2),
-                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                        )
-                        // Cyan segment
-                        drawArc(
-                            color = Color(0xFF06B6D4),
-                            startAngle = 150f,
-                            sweepAngle = 110f,
-                            useCenter = false,
-                            topLeft = Offset(center.x - radius, center.y - radius),
-                            size = Size(radius * 2, radius * 2),
-                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                        )
-                        // Purple segment
-                        drawArc(
-                            color = Color(0xFFA855F7),
-                            startAngle = 270f,
-                            sweepAngle = 80f,
-                            useCenter = false,
-                            topLeft = Offset(center.x - radius, center.y - radius),
-                            size = Size(radius * 2, radius * 2),
-                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                        )
+                            // Mint green segment
+                            drawArc(
+                                color = NeonMintGreen,
+                                startAngle = 0f,
+                                sweepAngle = 140f,
+                                useCenter = false,
+                                topLeft = Offset(center.x - radius, center.y - radius),
+                                size = Size(radius * 2, radius * 2),
+                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                            )
+                            // Cyan segment
+                            drawArc(
+                                color = Color(0xFF06B6D4),
+                                startAngle = 150f,
+                                sweepAngle = 110f,
+                                useCenter = false,
+                                topLeft = Offset(center.x - radius, center.y - radius),
+                                size = Size(radius * 2, radius * 2),
+                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                            )
+                            // Purple segment
+                            drawArc(
+                                color = Color(0xFFA855F7),
+                                startAngle = 270f,
+                                sweepAngle = 80f,
+                                useCenter = false,
+                                topLeft = Offset(center.x - radius, center.y - radius),
+                                size = Size(radius * 2, radius * 2),
+                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                            )
+                        }
                     }
                 }
             )
@@ -888,7 +910,7 @@ private fun BentoCard(
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
         modifier = modifier
-            .height(140.dp)
+            .height(152.dp)
             .clickable { onClick() }
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -925,8 +947,8 @@ private fun BentoCard(
                     }
                 }
 
-                // Bottom Content: Title & Subtitle
-                Column {
+                // Bottom Content: Title & Subtitle (bounded to 68% width to never overlap the right-aligned illustration)
+                Column(modifier = Modifier.fillMaxWidth(0.68f)) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
