@@ -300,6 +300,20 @@ def generate_trade_setup(symbol: str, company_name: Optional[str] = None) -> Opt
 
     macd_summary = "Bullish Crossover" if ind["hist"] > 0 else "Bearish Divergence"
 
+    # 52-Week Range & Volume metrics
+    fifty_low = round(float(df["Low"].min()), 2)
+    fifty_high = round(float(df["High"].max()), 2)
+    vol_surge = round(float(ind.get("volume_ratio", 1.0)), 2)
+    supp = round(float(price - atr * 1.5), 2)
+    resist = round(float(price + atr * 1.5), 2)
+
+    # Indicator alignment count
+    b_count = 0
+    if price > ind["ema_200"]: b_count += 1
+    if 45.0 <= ind["rsi"] <= 68.0: b_count += 1
+    if ind["hist"] > 0: b_count += 1
+    if vol_surge >= 1.0: b_count += 1
+
     return TradeSetup(
         symbol=symbol,
         company_name=company_name,
@@ -316,6 +330,13 @@ def generate_trade_setup(symbol: str, company_name: Optional[str] = None) -> Opt
         rsi=round(ind["rsi"], 1),
         macd_signal=macd_summary,
         trend=trend_str,
+        fifty_two_week_low=fifty_low,
+        fifty_two_week_high=fifty_high,
+        volume_surge_ratio=vol_surge,
+        support_level=supp,
+        resistance_level=resist,
+        bullish_indicator_count=b_count,
+        total_indicator_count=4,
         key_catalysts=catalysts,
         risk_factors=risks,
     )

@@ -2,6 +2,7 @@ package com.mit.tradesim.core.data
 
 import com.mit.tradesim.core.database.TradeSimDatabase
 import com.mit.tradesim.core.database.entity.AIChatEntity
+import com.mit.tradesim.core.database.entity.AIChatSessionEntity
 import com.mit.tradesim.core.database.entity.AccountEntity
 import com.mit.tradesim.core.database.entity.NotificationEntity
 import com.mit.tradesim.core.database.entity.OrderEntity
@@ -67,6 +68,12 @@ class TradeSimRepository(
         text = "Welcome to Trade AI. I am your quantitative algorithmic advisor powered by high-speed Groq inference and machine learning models.\n\nAsk for trade setups, dynamic Stop Loss & Target Profit levels, risk-to-reward ratios, or overall portfolio risk analysis.",
         timestamp = System.currentTimeMillis()
     )
+
+    private val _currentSessionId = MutableStateFlow<String>("default")
+    val currentSessionId: StateFlow<String> = _currentSessionId.asStateFlow()
+
+    private val _aiSessions = MutableStateFlow<List<AIChatSessionEntity>>(emptyList())
+    val aiSessions: StateFlow<List<AIChatSessionEntity>> = _aiSessions.asStateFlow()
 
     private val _aiChatMessages = MutableStateFlow<List<ChatMessageUI>>(listOf(defaultWelcomeMessage))
     val aiChatMessages: StateFlow<List<ChatMessageUI>> = _aiChatMessages.asStateFlow()
@@ -149,9 +156,33 @@ class TradeSimRepository(
                     _alerts.value = cachedAlerts.map { it.toDomainModel() }
                 }
 
-                val cachedChat = db.aiChatDao().getAllMessages()
-                if (cachedChat.isNotEmpty()) {
-                    _aiChatMessages.value = cachedChat.map { it.toDomainModel(json) }
+                val cachedSessions = db.aiChatSessionDao().getAllSessions()
+                if (cachedSessions.isNotEmpty()) {
+                    _aiSessions.value = cachedSessions
+                    val activeId = cachedSessions.first().id
+                    _currentSessionId.value = activeId
+                    val cachedChat = db.aiChatDao().getMessagesForSession(activeId)
+                    if (cachedChat.isNotEmpty()) {
+                        _aiChatMessages.value = cachedChat.map { it.toDomainModel(json) }
+                    } else {
+                        _aiChatMessages.value = listOf(defaultWelcomeMessage.copy(sessionId = activeId))
+                    }
+                } else {
+                    val initialSession = AIChatSessionEntity(
+                        id = "default",
+                        title = "New Analysis",
+                        createdAt = System.currentTimeMillis(),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    _aiSessions.value = listOf(initialSession)
+                    _currentSessionId.value = "default"
+                    db.aiChatSessionDao().insertSession(initialSession)
+                    val cachedChat = db.aiChatDao().getMessagesForSession("default")
+                    if (cachedChat.isNotEmpty()) {
+                        _aiChatMessages.value = cachedChat.map { it.toDomainModel(json) }
+                    } else {
+                        _aiChatMessages.value = listOf(defaultWelcomeMessage.copy(sessionId = "default"))
+                    }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -159,10 +190,124 @@ class TradeSimRepository(
         }
     }
 
-    fun addAIChatMessage(message: ChatMessageUI) {
-        _aiChatMessages.update { current -> current + message }
+    fun createNewChatSession(initialTitle: String = "New Analysis"): String {
+        val newId = java.util.UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val newSession = AIChatSessionEntity(
+            id = newId,
+            title = initialTitle,
+            createdAt = now,
+            updatedAt = now
+        )
+        _aiSessions.update { listOf(newSession) + it }
+        _currentSessionId.value = newId
+        _aiChatMessages.value = listOf(
+            defaultWelcomeMessage.copy(
+                id = java.util.UUID.randomUUID().toString(),
+                sessionId = newId,
+                timestamp = now
+            )
+        )
         scope.launch {
-            database?.aiChatDao()?.insertMessage(AIChatEntity.fromDomainModel(message, json))
+            database?.aiChatSessionDao()?.insertSession(newSession)
+        }
+        return newId
+    }
+
+    fun switchChatSession(sessionId: String) {
+        if (_currentSessionId.value == sessionId) return
+        _currentSessionId.value = sessionId
+        scope.launch {
+            database?.let { db ->
+                val cached = db.aiChatDao().getMessagesForSession(sessionId)
+                if (cached.isNotEmpty()) {
+                    _aiChatMessages.value = cached.map { it.toDomainModel(json) }
+                } else {
+                    _aiChatMessages.value = listOf(
+                        defaultWelcomeMessage.copy(
+                            id = java.util.UUID.randomUUID().toString(),
+                            sessionId = sessionId
+                        )
+                    )
+                }
+            } ?: run {
+                _aiChatMessages.value = listOf(
+                    defaultWelcomeMessage.copy(
+                        id = java.util.UUID.randomUUID().toString(),
+                        sessionId = sessionId
+                    )
+                )
+            }
+        }
+    }
+
+    fun deleteChatSession(sessionId: String) {
+        scope.launch {
+            database?.let { db ->
+                db.aiChatDao().clearMessagesForSession(sessionId)
+                db.aiChatSessionDao().deleteSession(sessionId)
+            }
+            val remaining = _aiSessions.value.filter { it.id != sessionId }
+            if (remaining.isEmpty()) {
+                val freshId = java.util.UUID.randomUUID().toString()
+                val freshSession = AIChatSessionEntity(
+                    id = freshId,
+                    title = "New Analysis",
+                    createdAt = System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis()
+                )
+                _aiSessions.value = listOf(freshSession)
+                _currentSessionId.value = freshId
+                _aiChatMessages.value = listOf(
+                    defaultWelcomeMessage.copy(
+                        id = java.util.UUID.randomUUID().toString(),
+                        sessionId = freshId
+                    )
+                )
+                database?.aiChatSessionDao()?.insertSession(freshSession)
+            } else {
+                _aiSessions.value = remaining
+                if (_currentSessionId.value == sessionId) {
+                    switchChatSession(remaining.first().id)
+                }
+            }
+        }
+    }
+
+    fun addAIChatMessage(message: ChatMessageUI) {
+        val activeSessionId = _currentSessionId.value
+        val msgWithSession = if (message.sessionId.isEmpty() || message.sessionId == "default") {
+            message.copy(sessionId = activeSessionId)
+        } else {
+            message
+        }
+        _aiChatMessages.update { current -> current + msgWithSession }
+
+        scope.launch {
+            database?.aiChatDao()?.insertMessage(AIChatEntity.fromDomainModel(msgWithSession, json))
+
+            // Auto-title session if this is the first user prompt
+            if (msgWithSession.sender == ChatMessageUI.SenderType.USER) {
+                val currentSession = _aiSessions.value.find { it.id == activeSessionId }
+                if (currentSession != null && (currentSession.title == "New Analysis" || currentSession.title == "New Chat")) {
+                    val newTitle = deriveSessionTitle(msgWithSession.text)
+                    val now = System.currentTimeMillis()
+                    database?.aiChatSessionDao()?.updateSessionTitle(activeSessionId, newTitle, now)
+                    _aiSessions.update { sessions ->
+                        sessions.map { if (it.id == activeSessionId) it.copy(title = newTitle, updatedAt = now) else it }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun deriveSessionTitle(text: String): String {
+        val clean = text.trim().replace(Regex("[#*`_]"), "")
+        val words = clean.split(Regex("\\s+"))
+        return if (words.size <= 4) {
+            clean.take(28)
+        } else {
+            words.take(4).joinToString(" ")
         }
     }
 
@@ -173,9 +318,15 @@ class TradeSimRepository(
     }
 
     fun clearAIChatHistory() {
-        _aiChatMessages.value = listOf(defaultWelcomeMessage)
+        val activeSessionId = _currentSessionId.value
+        _aiChatMessages.value = listOf(
+            defaultWelcomeMessage.copy(
+                id = java.util.UUID.randomUUID().toString(),
+                sessionId = activeSessionId
+            )
+        )
         scope.launch {
-            database?.aiChatDao()?.clearMessages()
+            database?.aiChatDao()?.clearMessagesForSession(activeSessionId)
         }
     }
 

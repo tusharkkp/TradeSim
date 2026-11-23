@@ -20,7 +20,14 @@ data class TradeSetup(
     val macd_signal: String = "Neutral",
     val trend: String = "Neutral",
     val key_catalysts: List<String> = emptyList(),
-    val risk_factors: List<String> = emptyList()
+    val risk_factors: List<String> = emptyList(),
+    val fifty_two_week_low: Double = 0.0,
+    val fifty_two_week_high: Double = 0.0,
+    val volume_surge_ratio: Double = 1.0,
+    val support_level: Double = 0.0,
+    val resistance_level: Double = 0.0,
+    val bullish_indicator_count: Int = 2,
+    val total_indicator_count: Int = 4
 )
 
 @Serializable
@@ -46,6 +53,7 @@ data class AIChatResponse(
 
 data class ChatMessageUI(
     val id: String = java.util.UUID.randomUUID().toString(),
+    val sessionId: String = "default",
     val sender: SenderType,
     val text: String,
     val tradeSetup: TradeSetup? = null,

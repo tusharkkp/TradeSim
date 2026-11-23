@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.mit.tradesim.core.database.dao.AIChatDao
+import com.mit.tradesim.core.database.dao.AIChatSessionDao
 import com.mit.tradesim.core.database.dao.AccountDao
 import com.mit.tradesim.core.database.dao.NotificationDao
 import com.mit.tradesim.core.database.dao.OrderDao
@@ -13,6 +14,7 @@ import com.mit.tradesim.core.database.dao.PriceAlertDao
 import com.mit.tradesim.core.database.dao.QuoteDao
 import com.mit.tradesim.core.database.dao.WatchlistDao
 import com.mit.tradesim.core.database.entity.AIChatEntity
+import com.mit.tradesim.core.database.entity.AIChatSessionEntity
 import com.mit.tradesim.core.database.entity.AccountEntity
 import com.mit.tradesim.core.database.entity.NotificationEntity
 import com.mit.tradesim.core.database.entity.OrderEntity
@@ -30,9 +32,10 @@ import com.mit.tradesim.core.database.entity.WatchlistEntity
         WatchlistEntity::class,
         PriceAlertEntity::class,
         NotificationEntity::class,
-        AIChatEntity::class
+        AIChatEntity::class,
+        AIChatSessionEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class TradeSimDatabase : RoomDatabase() {
@@ -44,6 +47,7 @@ abstract class TradeSimDatabase : RoomDatabase() {
     abstract fun priceAlertDao(): PriceAlertDao
     abstract fun notificationDao(): NotificationDao
     abstract fun aiChatDao(): AIChatDao
+    abstract fun aiChatSessionDao(): AIChatSessionDao
 
     companion object {
         @Volatile

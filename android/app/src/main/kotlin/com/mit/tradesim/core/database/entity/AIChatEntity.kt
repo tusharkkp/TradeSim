@@ -11,6 +11,7 @@ import kotlinx.serialization.json.Json
 data class AIChatEntity(
     @PrimaryKey
     val id: String,
+    val sessionId: String = "default",
     val sender: String, // "USER" or "AI"
     val text: String,
     val tradeSetupJson: String? = null,
@@ -26,6 +27,7 @@ data class AIChatEntity(
         }
         return ChatMessageUI(
             id = id,
+            sessionId = sessionId,
             sender = if (sender == "USER") ChatMessageUI.SenderType.USER else ChatMessageUI.SenderType.AI,
             text = text,
             tradeSetup = setup,
@@ -44,6 +46,7 @@ data class AIChatEntity(
             }
             return AIChatEntity(
                 id = model.id,
+                sessionId = model.sessionId,
                 sender = model.sender.name,
                 text = model.text,
                 tradeSetupJson = setupJson,

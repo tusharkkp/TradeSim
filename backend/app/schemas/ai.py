@@ -19,6 +19,13 @@ class TradeSetup(BaseModel):
     rsi: float
     macd_signal: str
     trend: str
+    fifty_two_week_low: float = 0.0
+    fifty_two_week_high: float = 0.0
+    volume_surge_ratio: float = 1.0
+    support_level: float = 0.0
+    resistance_level: float = 0.0
+    bullish_indicator_count: int = 2
+    total_indicator_count: int = 4
     key_catalysts: List[str] = Field(default_factory=list)
     risk_factors: List[str] = Field(default_factory=list)
 

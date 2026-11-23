@@ -52,8 +52,8 @@ def extract_symbol_from_text(text: str) -> Optional[str]:
 
 
 def sanitize_ai_text(text: str) -> str:
-    """Cleans up non-breaking spaces, unicode quotes/dashes, and table markup."""
-    cleaned = (
+    """Cleans up non-breaking spaces, unicode quotes/dashes while keeping tables and markdown intact."""
+    return (
         text.replace("\u202f", " ")
         .replace("\u00a0", " ")
         .replace("\u2013", "-")
@@ -62,15 +62,8 @@ def sanitize_ai_text(text: str) -> str:
         .replace("â€“", "-")
         .replace("â€‘", "-")
         .replace("â€¯", " ")
+        .strip()
     )
-    # Filter out raw markdown table lines
-    lines = [
-        line for line in cleaned.splitlines()
-        if not (line.strip().startswith("|") and line.strip().endswith("|"))
-        and not line.strip().startswith("---")
-        and not line.strip().startswith("===")
-    ]
-    return "\n".join(lines).strip()
 
 
 class GroqAdvisorService:
@@ -101,14 +94,18 @@ class GroqAdvisorService:
         system_instruction = (
             "You are Trade AI, an algorithmic trading advisor and senior quantitative analyst for TradeSim. "
             "You provide institutional, highly readable analysis tailored specifically for a mobile app screen.\n"
-            "STRICT FORMATTING RULES:\n"
-            "- Never output markdown tables, ASCII borders, or pipe symbols (|).\n"
-            "- Never repeat raw tables of numbers (Entry, Target, Stop Loss, Risk-to-Reward) because the mobile screen renders a visual Trade Setup Card right below your response with these exact figures.\n"
-            "- Focus your prose on explaining the market thesis in 2 to 3 concise, highly readable paragraphs:\n"
-            "  1. Directional Thesis: Explain the bias (Buy/Sell/Hold) based on price action and trend structure.\n"
-            "  2. Technical Catalysts: Explain why indicators (EMAs, RSI, MACD, Volume) and the ML win probability support this edge.\n"
-            "  3. Risk Assessment: Clearly state the primary risk factor and invalidation level.\n"
-            "- Be direct, objective, and professional. Never use emojis."
+            "FORMATTING GUIDELINES:\n"
+            "1. Decision Table: Always start with a concise Executive Decision Table comparing key factors for instant understanding, for example:\n"
+            "   | Factor | Status | Strategic Takeaway |\n"
+            "   |---|---|---|\n"
+            "   | Trend Structure | Bullish | Above 200 EMA support |\n"
+            "   | Momentum (RSI) | Neutral-Bullish | RSI 52 healthy room for upside |\n"
+            "   | MACD Alignment | Bullish | Positive histogram expansion |\n"
+            "   | Volume Bias | Institutional | Above average 20-day volume |\n"
+            "   | ML Probability | Favorable | 65% directional win rate |\n"
+            "2. Tactical Game Plan: 2-3 concise sentences explaining the entry trigger and profit-taking strategy.\n"
+            "3. Invalidation & Risk: 1 sentence on the exact failure level and key risks.\n"
+            "4. Be direct, objective, and professional. Never use emojis. Complete all sentences fully."
         )
 
         messages = [{"role": "system", "content": system_instruction}]
@@ -126,15 +123,19 @@ class GroqAdvisorService:
                 f"- Suggested Entry Zone: ${trade_setup.entry_min:.2f} - ${trade_setup.entry_max:.2f}\n"
                 f"- Stop Loss (ATR 1.5): ${trade_setup.stop_loss:.2f}\n"
                 f"- Target Price (ATR 3.0): ${trade_setup.target_price:.2f}\n"
+                f"- 52-Week Range: ${trade_setup.fifty_two_week_low:.2f} - ${trade_setup.fifty_two_week_high:.2f}\n"
+                f"- Volume Surge Ratio: {trade_setup.volume_surge_ratio}x 20-day mean\n"
+                f"- Support / Resistance: ${trade_setup.support_level:.2f} / ${trade_setup.resistance_level:.2f}\n"
                 f"- Risk-to-Reward Ratio: {trade_setup.risk_reward_ratio}\n"
                 f"- ML Directional Win Probability: {trade_setup.ml_win_probability}%\n"
                 f"- RSI (14): {trade_setup.rsi}\n"
                 f"- MACD Signal: {trade_setup.macd_signal}\n"
                 f"- Trend: {trade_setup.trend}\n"
+                f"- Indicator Alignment: {trade_setup.bullish_indicator_count}/{trade_setup.total_indicator_count} Bullish\n"
                 f"- Key Catalysts: {', '.join(trade_setup.key_catalysts)}\n"
                 f"- Key Risks: {', '.join(trade_setup.risk_factors)}\n"
             )
-            user_prompt_content = f"{message}\n\n{quant_context}\nExplain this trade setup clearly and concisely."
+            user_prompt_content = f"{message}\n\n{quant_context}\nProvide an executive decision table and tactical trading plan."
 
         messages.append({"role": "user", "content": user_prompt_content})
 
@@ -142,7 +143,7 @@ class GroqAdvisorService:
             completion = await self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                max_tokens=400,
+                max_tokens=1500,
                 temperature=0.3,
             )
             raw_reply = completion.choices[0].message.content or "Analysis could not be generated."

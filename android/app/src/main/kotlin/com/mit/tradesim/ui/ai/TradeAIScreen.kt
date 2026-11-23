@@ -15,11 +15,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.TrendingDown
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,9 +31,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
+import com.mit.tradesim.core.database.entity.AIChatSessionEntity
 import com.mit.tradesim.core.model.*
 import com.mit.tradesim.ui.components.FormattedMarkdownText
 import com.mit.tradesim.ui.components.OrderPlacementSheet
@@ -52,6 +57,15 @@ fun TradeAIScreen(
     var inputText by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
 
+    // Session Switcher Bottom Sheet state
+    var showSessionSheet by remember { mutableStateOf(false) }
+    val sessions by repository.aiSessions.collectAsState()
+    val currentSessionId by repository.currentSessionId.collectAsState()
+
+    val currentSession = remember(sessions, currentSessionId) {
+        sessions.find { it.id == currentSessionId }
+    }
+
     // Order Placement Sheet state
     var sheetQuote by remember { mutableStateOf<StockQuote?>(null) }
     var sheetSide by remember { mutableStateOf("BUY") }
@@ -63,6 +77,11 @@ fun TradeAIScreen(
     val messages by repository.aiChatMessages.collectAsState()
     val suggestionChips by repository.aiSuggestionChips.collectAsState()
 
+    // Warning disclaimer is active until the user submits their first prompt in this session
+    val isFirstPromptPending = remember(messages) {
+        messages.none { it.sender == ChatMessageUI.SenderType.USER }
+    }
+
     fun sendMessage(query: String) {
         if (query.isBlank() || isLoading) return
         val userQuery = query.trim()
@@ -70,6 +89,7 @@ fun TradeAIScreen(
 
         // Add user message to persistent repository
         val userMsg = ChatMessageUI(
+            sessionId = currentSessionId,
             sender = ChatMessageUI.SenderType.USER,
             text = userQuery,
             timestamp = System.currentTimeMillis()
@@ -99,6 +119,7 @@ fun TradeAIScreen(
 
             result.onSuccess { response ->
                 val aiMsg = ChatMessageUI(
+                    sessionId = currentSessionId,
                     sender = ChatMessageUI.SenderType.AI,
                     text = response.reply,
                     tradeSetup = response.trade_setup,
@@ -113,6 +134,7 @@ fun TradeAIScreen(
                 }
             }.onFailure { error ->
                 val errorMsg = ChatMessageUI(
+                    sessionId = currentSessionId,
                     sender = ChatMessageUI.SenderType.AI,
                     text = "Unable to complete quantitative analysis. Ensure backend is running and Groq API is reachable. Error: ${error.localizedMessage ?: "Unknown error"}",
                     timestamp = System.currentTimeMillis()
@@ -135,66 +157,78 @@ fun TradeAIScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        IconButton(
+                            onClick = { showSessionSheet = true },
+                            modifier = Modifier.size(40.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
+                                imageVector = Icons.Default.Forum,
+                                contentDescription = "Chat Sessions",
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Trade AI Copilot",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                modifier = Modifier.size(22.dp)
                             )
                         }
-                        Text(
-                            text = "Quantitative Engine & ML Signals",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
+                        Spacer(modifier = Modifier.width(4.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = currentSession?.title ?: "Trade AI Copilot",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = "Quantitative Engine & ML Signals",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = TradingGreen.copy(alpha = 0.12f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, TradingGreen.copy(alpha = 0.3f))
+                        // Quick "+ New Chat" Button
+                        IconButton(
+                            onClick = {
+                                repository.createNewChatSession()
+                                coroutineScope.launch {
+                                    if (messages.isNotEmpty()) listState.scrollToItem(0)
+                                }
+                            },
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .background(TradingGreen, CircleShape)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Groq + ML",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = TradingGreen
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "New Chat",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
 
+                        // Clear Chat Button
                         IconButton(
                             onClick = {
                                 repository.clearAIChatHistory()
-                            }
+                            },
+                            modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = "Reset Chat",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -299,6 +333,13 @@ fun TradeAIScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize()
         ) {
+            // Initial Warning Disclaimer Banner (Visible on new chat until first prompt is sent)
+            if (isFirstPromptPending) {
+                item(key = "initial_disclaimer_card") {
+                    DisclaimerBannerCard()
+                }
+            }
+
             items(messages, key = { it.id }) { msg ->
                 if (msg.sender == ChatMessageUI.SenderType.USER) {
                     UserMessageRow(msg)
@@ -328,6 +369,151 @@ fun TradeAIScreen(
         }
     }
 
+    // Modal Bottom Sheet for Chat Sessions
+    if (showSessionSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSessionSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(
+                            text = "Chat Sessions",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Switch or manage your analysis history",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            repository.createNewChatSession()
+                            showSessionSheet = false
+                            coroutineScope.launch {
+                                if (messages.isNotEmpty()) listState.scrollToItem(0)
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("New Chat", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(sessions, key = { it.id }) { session ->
+                        val isSelected = session.id == currentSessionId
+                        val dateStr = remember(session.updatedAt) {
+                            SimpleDateFormat("MMM d, hh:mm a", Locale.getDefault()).format(Date(session.updatedAt))
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    repository.switchChatSession(session.id)
+                                    showSessionSheet = false
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = session.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (isSelected) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = TradingGreen.copy(alpha = 0.15f)
+                                            ) {
+                                                Text(
+                                                    text = "Active",
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TradingGreen,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = dateStr,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        repository.deleteChatSession(session.id)
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete Session",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
     // Modal Bottom Sheet for Trade Execution
     sheetQuote?.let { quote ->
         val sharesOwned = portfolio?.positions?.find { it.symbol.equals(quote.symbol, ignoreCase = true) }?.shares ?: 0.0
@@ -353,6 +539,48 @@ fun TradeAIScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun DisclaimerBannerCard() {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFFFF9500).copy(alpha = 0.08f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF9500).copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = null,
+                tint = Color(0xFFFF9500),
+                modifier = Modifier
+                    .size(18.dp)
+                    .padding(top = 2.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = "Algorithmic Simulation & Risk Notice",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = Color(0xFFFF9500)
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Trade AI computes quantitative indicators, ATR stop losses, and ML win probabilities for educational paper trading. Signals are model-generated and do not constitute financial advice. Notice disappears on your first prompt.",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
@@ -526,7 +754,7 @@ private fun TradeSetupCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = if (isBuy) Icons.Default.TrendingUp else Icons.Default.TrendingDown,
+                            imageVector = if (isBuy) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
                             contentDescription = null,
                             tint = accentColor,
                             modifier = Modifier.size(14.dp)
@@ -544,7 +772,7 @@ private fun TradeSetupCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 4-Box Key Metrics Grid
+            // 3-Box Key Metrics Grid
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -567,7 +795,7 @@ private fun TradeSetupCard(
                             subValue = String.format(
                                 Locale.US,
                                 "%+.1f%%",
-                                ((setup.target_price - setup.current_price) / setup.current_price) * 100
+                                if (setup.current_price > 0) ((setup.target_price - setup.current_price) / setup.current_price) * 100 else 0.0
                             ),
                             color = TradingGreen
                         )
@@ -577,7 +805,7 @@ private fun TradeSetupCard(
                             subValue = String.format(
                                 Locale.US,
                                 "%+.1f%%",
-                                ((setup.stop_loss - setup.current_price) / setup.current_price) * 100
+                                if (setup.current_price > 0) ((setup.stop_loss - setup.current_price) / setup.current_price) * 100 else 0.0
                             ),
                             color = TradingRed
                         )
@@ -585,7 +813,115 @@ private fun TradeSetupCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            // 52-Week Range Bar
+            if (setup.fifty_two_week_high > setup.fifty_two_week_low && setup.fifty_two_week_low > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                val range = setup.fifty_two_week_high - setup.fifty_two_week_low
+                val fraction = ((setup.current_price - setup.fifty_two_week_low) / range).coerceIn(0.0, 1.0).toFloat()
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "52W L: $%.2f", setup.fifty_two_week_low),
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "52-Week Range",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = String.format(Locale.US, "52W H: $%.2f", setup.fifty_two_week_high),
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        val totalWidth = maxWidth
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(totalWidth * fraction)
+                                .background(accentColor.copy(alpha = 0.5f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .offset(x = (totalWidth * fraction) - 4.dp, y = (-1).dp)
+                                .background(accentColor, CircleShape)
+                        )
+                    }
+                }
+            }
+
+            // Key Support, Resistance & Volume Surge Badge Row
+            if (setup.support_level > 0 || setup.resistance_level > 0 || setup.volume_surge_ratio > 0) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (setup.support_level > 0 && setup.resistance_level > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = String.format(Locale.US, "Support: $%.2f", setup.support_level),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TradingGreen
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "Resist: $%.2f", setup.resistance_level),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TradingRed
+                                )
+                            }
+                        }
+                    }
+
+                    if (setup.volume_surge_ratio > 0) {
+                        val isHighVol = setup.volume_surge_ratio >= 1.2
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isHighVol) TradingGreen.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = if (isHighVol) androidx.compose.foundation.BorderStroke(1.dp, TradingGreen.copy(alpha = 0.35f)) else null
+                        ) {
+                            Text(
+                                text = String.format(Locale.US, "Vol: %.1fx 20D", setup.volume_surge_ratio),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isHighVol) TradingGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             // ML Score & Risk Reward Row
             Row(
@@ -614,14 +950,31 @@ private fun TradeSetupCard(
                 }
             }
 
+            // Indicator Alignment Gauge Row
             Spacer(modifier = Modifier.height(6.dp))
-
-            // Technical indicators row
-            Text(
-                text = "RSI: ${setup.rsi} • MACD: ${setup.macd_signal} • ${setup.trend}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${setup.bullish_indicator_count} of ${setup.total_indicator_count} Indicators Bullish (RSI: ${setup.rsi.toInt()} • ${setup.trend})",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(setup.total_indicator_count) { index ->
+                        val isBullish = index < setup.bullish_indicator_count
+                        Box(
+                            modifier = Modifier
+                                .size(width = 12.dp, height = 5.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (isBullish) TradingGreen else MaterialTheme.colorScheme.surfaceVariant)
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
