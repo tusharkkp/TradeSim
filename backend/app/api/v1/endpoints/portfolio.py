@@ -128,28 +128,64 @@ async def get_portfolio_history(
     from app.api.v1.endpoints.market import get_candles
 
     symbol_candles = {}
-    total_invested = sum(pos.shares * pos.average_entry_price for pos in positions)
+    pos_meta = []
 
     for pos in positions:
         candles_resp = await get_candles(pos.symbol, tf)
         symbol_candles[pos.symbol] = candles_resp.candles
+        buy_ts = (
+            int(pos.created_at.timestamp())
+            if pos.created_at
+            else now_ts
+        )
+        pos_meta.append({
+            "buy_ts": buy_ts,
+            "entry_price": pos.average_entry_price,
+            "shares": pos.shares,
+            "symbol": pos.symbol,
+        })
+
+    def get_price_for_pos_at(sym: str, target_ts: int, entry_price: Decimal) -> Decimal:
+        candles = symbol_candles.get(sym, [])
+        if not candles:
+            return entry_price
+        # Find closest candle where candle.timestamp <= target_ts
+        cand = None
+        for c in candles:
+            if c.timestamp <= target_ts:
+                cand = c
+            else:
+                break
+        if cand:
+            return Decimal(str(cand.close))
+        # If target_ts is before the first candle of this timeframe, use entry_price
+        return entry_price
 
     points = []
     for i in range(num_points):
         point_ts = now_ts - ((num_points - 1 - i) * step_sec)
         equity_at_i = Decimal("0.00")
-        for pos in positions:
-            c_list = symbol_candles.get(pos.symbol, [])
-            if i < len(c_list):
-                price = Decimal(str(c_list[i].close))
-            else:
-                price = pos.average_entry_price
-            equity_at_i += (pos.shares * price).quantize(Decimal("0.01"))
+        invested_at_i = Decimal("0.00")
 
-        pnl_at_i = equity_at_i - total_invested
+        for meta in pos_meta:
+            buy_ts = meta["buy_ts"]
+            if point_ts < buy_ts:
+                # User did not own this position at this point in time
+                continue
+
+            shares = meta["shares"]
+            entry_price = meta["entry_price"]
+            pos_cost = (shares * entry_price).quantize(Decimal("0.01"))
+            invested_at_i += pos_cost
+
+            # Price at this timestamp (only after or at purchase time)
+            price = get_price_for_pos_at(meta["symbol"], point_ts, entry_price)
+            equity_at_i += (shares * price).quantize(Decimal("0.01"))
+
+        pnl_at_i = equity_at_i - invested_at_i
         pnl_pct_at_i = (
-            ((pnl_at_i / total_invested) * 100).quantize(Decimal("0.01"))
-            if total_invested > 0
+            ((pnl_at_i / invested_at_i) * 100).quantize(Decimal("0.01"))
+            if invested_at_i > 0
             else Decimal("0.00")
         )
 
@@ -157,7 +193,7 @@ async def get_portfolio_history(
             PortfolioHistoryPoint(
                 timestamp=point_ts,
                 equity_value=equity_at_i,
-                invested_value=total_invested.quantize(Decimal("0.01")),
+                invested_value=invested_at_i.quantize(Decimal("0.01")),
                 pnl=pnl_at_i,
                 pnl_percent=pnl_pct_at_i,
             )
@@ -165,6 +201,7 @@ async def get_portfolio_history(
 
     # Ensure last point matches the live equity calculation exactly
     live_equity = Decimal("0.00")
+    total_live_invested = Decimal("0.00")
     for pos in positions:
         quote = await get_quote(pos.symbol)
         curr_price = (
@@ -173,16 +210,18 @@ async def get_portfolio_history(
             else pos.average_entry_price
         )
         live_equity += (pos.shares * curr_price).quantize(Decimal("0.01"))
+        total_live_invested += (pos.shares * pos.average_entry_price).quantize(Decimal("0.01"))
 
-    live_pnl = live_equity - total_invested
+    live_pnl = live_equity - total_live_invested
     live_pnl_pct = (
-        ((live_pnl / total_invested) * 100).quantize(Decimal("0.01"))
-        if total_invested > 0
+        ((live_pnl / total_live_invested) * 100).quantize(Decimal("0.01"))
+        if total_live_invested > 0
         else Decimal("0.00")
     )
 
     if points:
         points[-1].equity_value = live_equity
+        points[-1].invested_value = total_live_invested
         points[-1].pnl = live_pnl
         points[-1].pnl_percent = live_pnl_pct
 

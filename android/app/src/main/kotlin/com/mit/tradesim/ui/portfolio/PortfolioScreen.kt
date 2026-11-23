@@ -1,20 +1,28 @@
 package com.mit.tradesim.ui.portfolio
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +33,7 @@ import com.mit.tradesim.core.data.TradeSimRepository
 import com.mit.tradesim.core.model.PortfolioHistoryPoint
 import com.mit.tradesim.ui.components.CompanyLogo
 import com.mit.tradesim.ui.components.PortfolioPerformanceChart
+import com.mit.tradesim.ui.theme.NeonMintGreen
 import com.mit.tradesim.ui.theme.TradingGreen
 import com.mit.tradesim.ui.theme.TradingRed
 import kotlinx.coroutines.launch
@@ -74,13 +83,14 @@ fun PortfolioScreen(
     val isPositive = dayPnl >= 0
     val totalNetWorth = cash + equity
 
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
+                windowInsets = WindowInsets.statusBars,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background
@@ -105,145 +115,275 @@ fun PortfolioScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(bottom = 88.dp)
+            contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp)
         ) {
-            // 1. User Profile Header Row
+            // 1. User Profile Header Row (Clean, no redundant Sign Out button)
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            Icons.Default.Person,
-                            contentDescription = null,
-                            tint = TradingGreen,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = userName,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "• $userEmail",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            maxLines = 1
-                        )
-                    }
-
-                    TextButton(
-                        onClick = { showSignOutConfirm = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text("Sign Out", color = TradingRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = null,
+                        tint = NeonMintGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = userName,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "• $userEmail",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
-            // 2. Stock Holdings Hero Card (Total Portfolio Value = Stocks Only)
+            // 2. Stock Holdings Hero Bento Card (matching HomeScreen PortfolioValueCard with area glow)
             item {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
                     ),
-                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp)
+                        .padding(vertical = 4.dp)
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
                         Text(
-                            text = "Total Portfolio Value",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp
+                            text = "Stock Holdings Value",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        // Shows only the value of stocks held, starting at $0.00
                         Text(
                             text = String.format(Locale.US, "$%,.2f", equity),
+                            style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 32.sp
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         // Stock Holdings Returns Pill
                         val prefix = if (isPositive) "+" else ""
-                        val pnlColor = if (isPositive) TradingGreen else TradingRed
+                        val pnlColor = if (isPositive) NeonMintGreen else TradingRed
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(
-                                color = pnlColor.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(4.dp)
+                                color = pnlColor.copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, pnlColor.copy(alpha = 0.35f))
                             ) {
                                 Text(
                                     text = String.format(Locale.US, " Returns: %s$%,.2f (%s%.2f%%) ", prefix, dayPnl, prefix, dayPnlPct),
                                     color = pnlColor,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.padding(vertical = 2.dp)
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                 )
                             }
                         }
 
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 14.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                            thickness = 0.5.dp
-                        )
-
-                        // Breakdown: Total Invested vs Available Cash
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        // Glowing Area Sparkline underneath
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
                         ) {
-                            Column {
-                                Text("Total Invested", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(String.format(Locale.US, "$%,.2f", invested), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("Available Cash", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(String.format(Locale.US, "$%,.2f", cash), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val w = size.width
+                                val h = size.height
+
+                                val linePath = Path().apply {
+                                    moveTo(0f, h * 0.75f)
+                                    cubicTo(w * 0.25f, h * 0.85f, w * 0.45f, h * 0.45f, w * 0.65f, h * 0.5f)
+                                    cubicTo(w * 0.8f, h * 0.55f, w * 0.9f, h * 0.15f, w, h * 0.1f)
+                                }
+                                val fillPath = Path().apply {
+                                    addPath(linePath)
+                                    lineTo(w, h)
+                                    lineTo(0f, h)
+                                    close()
+                                }
+                                drawPath(
+                                    fillPath,
+                                    Brush.verticalGradient(
+                                        listOf(pnlColor.copy(alpha = 0.3f), Color.Transparent)
+                                    )
+                                )
+                                drawPath(
+                                    linePath,
+                                    color = pnlColor,
+                                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                                )
                             }
                         }
+                    }
+                }
+            }
 
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // Net Worth Subtitle Capsule
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(6.dp),
-                            modifier = Modifier.fillMaxWidth()
+            // 2b. 2-Column Bento Mini-Grid: Invested Capital & Available Cash
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Bento Card Left: Total Invested
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(115.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "Total Net Worth",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Icon(
+                                    imageVector = Icons.Default.AccountBalance,
+                                    contentDescription = null,
+                                    tint = NeonMintGreen,
+                                    modifier = Modifier.size(20.dp)
                                 )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("IN", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = NeonMintGreen)
+                                    }
+                                }
+                            }
+                            Column {
+                                Text("Invested Capital", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = String.format(Locale.US, "$%,.2f", totalNetWorth),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = String.format(Locale.US, "$%,.2f", invested),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
+                    }
+
+                    // Bento Card Right: Available Cash
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(115.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    tint = Color(0xFF38BDF8),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("USD", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                                    }
+                                }
+                            }
+                            Column {
+                                Text("Available Cash", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = String.format(Locale.US, "$%,.2f", cash),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2c. Total Net Worth Capsule
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Total Net Worth (Cash + Stocks)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = String.format(Locale.US, "$%,.2f", totalNetWorth),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NeonMintGreen
+                        )
                     }
                 }
             }
@@ -318,7 +458,7 @@ fun PortfolioScreen(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()

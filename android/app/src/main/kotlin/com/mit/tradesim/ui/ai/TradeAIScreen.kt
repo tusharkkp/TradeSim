@@ -178,12 +178,17 @@ fun TradeAIScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
+                windowInsets = WindowInsets.statusBars,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
+                ),
                 title = {
                     Column {
                         Text(
@@ -242,7 +247,7 @@ fun TradeAIScreen(
                 }
             )
         },
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier.fillMaxSize(),
         bottomBar = {
             Column(
                 modifier = Modifier
@@ -332,14 +337,16 @@ fun TradeAIScreen(
     ) { innerPadding ->
         LazyColumn(
             state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                bottom = innerPadding.calculateBottomPadding() + 8.dp
+                top = 8.dp,
+                bottom = 8.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize()
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Initial Warning Disclaimer Banner (Visible on new chat until first prompt is sent)
             if (isFirstPromptPending) {

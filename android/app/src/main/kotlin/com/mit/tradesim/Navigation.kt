@@ -77,6 +77,7 @@ fun TradeSimNavApp(
         )
     } else {
         Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 TradeSimBottomBar(
                     currentTab = currentTab,
@@ -87,7 +88,7 @@ fun TradeSimNavApp(
             Crossfade(
                 targetState = currentTab,
                 label = "tabTransition",
-                modifier = Modifier.padding(padding)
+                modifier = Modifier.padding(bottom = padding.calculateBottomPadding())
             ) { tab ->
                 when (tab) {
                     TradeSimTab.HOME -> HomeScreen(
