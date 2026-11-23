@@ -15,12 +15,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.auth.AuthManager
 import com.mit.tradesim.core.data.TradeSimRepository
 import com.mit.tradesim.core.model.PortfolioHistoryPoint
+import com.mit.tradesim.ui.components.CompanyLogo
 import com.mit.tradesim.ui.components.PortfolioPerformanceChart
 import com.mit.tradesim.ui.theme.TradingGreen
 import com.mit.tradesim.ui.theme.TradingRed
@@ -71,10 +73,13 @@ fun PortfolioScreen(
     val isPositive = dayPnl >= 0
     val totalNetWorth = cash + equity
 
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = { Text("Portfolio & Performance", fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(onClick = {
@@ -85,17 +90,10 @@ fun PortfolioScreen(
                     }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                     }
-                    IconButton(onClick = { showSignOutConfirm = true }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "Sign Out",
-                            tint = TradingRed
-                        )
-                    }
                 }
             )
         },
-        modifier = modifier
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
         LazyColumn(
             modifier = Modifier
@@ -322,6 +320,10 @@ fun PortfolioScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            CompanyLogo(symbol = pos.symbol, size = 36.dp)
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = pos.symbol,

@@ -13,11 +13,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
+import com.mit.tradesim.ui.components.CompanyLogo
 import com.mit.tradesim.ui.theme.TradingGreen
 import com.mit.tradesim.ui.theme.TradingRed
 import kotlinx.coroutines.launch
@@ -47,10 +49,13 @@ fun OrdersScreen(
         }
     }
 
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = { Text("Order Book & History", fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(onClick = { scope.launch { repository.refreshOrders() } }) {
@@ -59,7 +64,7 @@ fun OrdersScreen(
                 }
             )
         },
-        modifier = modifier
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
         Column(
             modifier = Modifier
@@ -142,6 +147,8 @@ fun OrdersScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CompanyLogo(symbol = order.symbol, size = 32.dp)
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = order.symbol,
                                             fontWeight = FontWeight.Bold,

@@ -7,9 +7,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.*
@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
 import com.mit.tradesim.core.model.CandleItem
 import com.mit.tradesim.core.model.StockQuote
+import com.mit.tradesim.ui.components.CompanyLogo
 import com.mit.tradesim.ui.components.InteractiveCandleChart
 import com.mit.tradesim.ui.components.OrderPlacementSheet
 import com.mit.tradesim.ui.components.PriceAlertDialog
@@ -83,29 +85,21 @@ fun StockDetailScreen(
     val ownedPosition = portfolio?.positions?.find { it.symbol.equals(symbol, ignoreCase = true) }
     val availableCash = portfolio?.cash_balance ?: 100000.0
 
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = symbol.uppercase(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(3.dp)
-                            ) {
-                                Text(
-                                    text = exchangeTag,
-                                    fontSize = 9.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                )
-                            }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CompanyLogo(symbol = symbol, size = 32.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(text = symbol.uppercase(), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text(text = companyName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(text = companyName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 navigationIcon = {
@@ -135,13 +129,14 @@ fun StockDetailScreen(
                     }
                     IconButton(onClick = { isCandleMode = !isCandleMode }) {
                         Icon(
-                            imageVector = if (isCandleMode) Icons.Default.ShowChart else Icons.Default.BarChart,
+                            imageVector = if (isCandleMode) Icons.AutoMirrored.Filled.ShowChart else Icons.Default.BarChart,
                             contentDescription = "Toggle Chart Mode"
                         )
                     }
                 }
             )
         },
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         bottomBar = {
             Surface(
                 tonalElevation = 8.dp,
@@ -181,8 +176,7 @@ fun StockDetailScreen(
                     }
                 }
             }
-        },
-        modifier = modifier
+        }
     ) { padding ->
         Column(
             modifier = Modifier

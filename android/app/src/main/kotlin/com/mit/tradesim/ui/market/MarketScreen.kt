@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
 import com.mit.tradesim.core.model.StockQuote
 import com.mit.tradesim.core.network.StockSearchResultItem
+import com.mit.tradesim.ui.components.CompanyLogo
 import com.mit.tradesim.ui.components.MiniSparkline
 import com.mit.tradesim.ui.components.NotificationCenterSheet
 import com.mit.tradesim.ui.components.OrderPlacementSheet
@@ -142,10 +144,13 @@ fun MarketScreen(
         }
     }
 
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("TradeSim", fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -200,20 +205,13 @@ fun MarketScreen(
                         }
                     }
 
-                    IconButton(onClick = { showAuthDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = "User Account",
-                            tint = if (authUser != null || isDevMode) TradingGreen else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
                     IconButton(onClick = { showServerConfig = true }) {
                         Icon(Icons.Default.Settings, contentDescription = "Server Settings")
                     }
                 }
             )
         },
-        modifier = modifier
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
         Column(
             modifier = Modifier
@@ -382,7 +380,6 @@ fun MarketScreen(
                             change_percent = 0.0
                         )
                         val isFav = watchlistSymbols.contains(symbol.uppercase())
-                        val exchangeTag = if (symbol in listOf("SPY", "QQQ")) "ETF" else "NASDAQ"
 
                         Column(
                             modifier = Modifier
@@ -397,7 +394,7 @@ fun MarketScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -421,31 +418,21 @@ fun MarketScreen(
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
 
-                                // Stock Ticker & Details
+                                // Company Logo
+                                CompanyLogo(symbol = symbol, size = 36.dp)
+
+                                Spacer(modifier = Modifier.width(10.dp))
+
+                                // Stock Ticker & Details (Clean flat design without NASDAQ tag)
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = symbol,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 16.sp,
-                                            letterSpacing = 0.25.sp
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surfaceVariant,
-                                            shape = RoundedCornerShape(3.dp)
-                                        ) {
-                                            Text(
-                                                text = exchangeTag,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                    }
+                                    Text(
+                                        text = symbol,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        letterSpacing = 0.25.sp
+                                    )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = companyName,

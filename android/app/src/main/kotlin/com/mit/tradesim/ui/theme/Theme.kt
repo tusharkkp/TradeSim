@@ -1,19 +1,3 @@
-/*
- * Copyright 2026 The Android Open Source Project
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
 package com.mit.tradesim.ui.theme
 
 import android.os.Build
@@ -28,47 +12,54 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = TradingBlue,
-    onPrimary = Color.White,
-    primaryContainer = primaryContainerDark,
-    onPrimaryContainer = Color(0xFFD0E4FF),
-    secondary = TradingGreen,
-    onSecondary = Color(0xFF002014),
-    secondaryContainer = TradingGreenLight,
-    onSecondaryContainer = TradingGreen,
-    tertiary = TradingRed,
+    primary = NeonMintGreen,
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF00381C),
+    onPrimaryContainer = NeonMintGreen,
+    secondary = NeonMintGreen,
+    onSecondary = Color.Black,
+    secondaryContainer = NeonMintGreenLight,
+    onSecondaryContainer = NeonMintGreen,
+    tertiary = TradingCoralRed,
     onTertiary = Color.White,
-    tertiaryContainer = TradingRedLight,
-    onTertiaryContainer = TradingRed,
-    background = DarkBackground,
-    onBackground = PrimaryText,
-    surface = DarkSurface,
-    onSurface = PrimaryText,
-    surfaceVariant = DarkCard,
-    onSurfaceVariant = MutedText,
-    outline = DarkBorder,
-    outlineVariant = DarkBorderSubtle
+    tertiaryContainer = TradingCoralRedLight,
+    onTertiaryContainer = TradingCoralRed,
+    background = OledBlack,
+    onBackground = OledWhite,
+    surface = DarkSurfaceOled,
+    onSurface = OledWhite,
+    surfaceVariant = DarkCardOled,
+    onSurfaceVariant = MutedTextOled,
+    outline = DarkBorderOled,
+    outlineVariant = DarkBorderSubtleOled
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = primaryLight,
-    primaryContainer = primaryContainerLight,
-    secondary = secondaryLight,
-    tertiary = tertiaryLight,
-    background = Color(0xFFF8FAFC),
+    primary = Color(0xFF00875A),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD4EEDD),
+    onPrimaryContainer = Color(0xFF005236),
+    secondary = Color(0xFF00875A),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE3F7EE),
+    onSecondaryContainer = Color(0xFF006644),
+    tertiary = Color(0xFFD32F2F),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFEBEE),
+    onTertiaryContainer = Color(0xFFB71C1C),
+    background = Color(0xFFF6F8FA),
     onBackground = Color(0xFF0F172A),
     surface = Color.White,
     onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFF1F5F9),
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFFCBD5E1),
-    outlineVariant = Color(0xFFE2E8F0)
+    surfaceVariant = Color(0xFFEDF2F7),
+    onSurfaceVariant = Color(0xFF64748B),
+    outline = Color(0xFFE2E8F0),
+    outlineVariant = Color(0xFFCBD5E1)
 )
 
 @Composable
 fun TradeSimTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -87,4 +78,3 @@ fun TradeSimTheme(
         content = content
     )
 }
-
