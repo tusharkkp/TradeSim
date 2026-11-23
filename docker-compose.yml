@@ -47,7 +47,7 @@ services:
       - ENABLE_MOCK_AUTH=True
       - ENABLE_MOCK_MARKET=True
       - GROQ_API_KEY=your_groq_api_key_here
-      - GROQ_MODEL=openai/gpt-oss-120b
+      - GROQ_MODEL=qwen/qwen3.8-27b
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     depends_on:
       postgres:

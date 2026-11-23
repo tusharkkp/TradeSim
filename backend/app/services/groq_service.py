@@ -51,6 +51,28 @@ def extract_symbol_from_text(text: str) -> Optional[str]:
     return None
 
 
+def sanitize_ai_text(text: str) -> str:
+    """Cleans up non-breaking spaces, unicode quotes/dashes, and table markup."""
+    cleaned = (
+        text.replace("\u202f", " ")
+        .replace("\u00a0", " ")
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+        .replace("\u2011", "-")
+        .replace("â€“", "-")
+        .replace("â€‘", "-")
+        .replace("â€¯", " ")
+    )
+    # Filter out raw markdown table lines
+    lines = [
+        line for line in cleaned.splitlines()
+        if not (line.strip().startswith("|") and line.strip().endswith("|"))
+        and not line.strip().startswith("---")
+        and not line.strip().startswith("===")
+    ]
+    return "\n".join(lines).strip()
+
+
 class GroqAdvisorService:
     def __init__(self):
         self.client = AsyncGroq(api_key=settings.GROQ_API_KEY)
@@ -66,39 +88,35 @@ class GroqAdvisorService:
         Processes a user trading prompt, runs the Quant & ML pipeline if a stock is referenced,
         and generates an institutional-grade thesis using Groq.
         """
-        # Determine target symbol if any
         target_symbol = active_symbol or extract_symbol_from_text(message)
         trade_setup: Optional[TradeSetup] = None
 
         if target_symbol:
             try:
-                # Run quant + ML evaluation in thread pool so it does not block async loop
                 trade_setup = await asyncio.to_thread(generate_trade_setup, target_symbol)
             except Exception as e:
                 logger.error(f"Quant engine error for {target_symbol}: {e}")
 
         # Construct messages payload for Groq
         system_instruction = (
-            "You are Trade AI, a senior quantitative analyst and algorithmic trading copilot for TradeSim. "
-            "You provide institutional-grade, objective analysis for traders inspired by modern quantitative desks. "
-            "Guidelines:\n"
-            "- Be concise, disciplined, and direct.\n"
-            "- Never use emojis.\n"
-            "- Always explain the risk-reward rationale clearly.\n"
-            "- When a trade setup is provided in the prompt context, refer to its exact price levels, stop-loss, "
-            "target profit, and ML probability score.\n"
-            "- If no specific stock is referenced, provide sharp, professional market education, risk management advice, "
-            "or technical indicators explanation."
+            "You are Trade AI, an algorithmic trading advisor and senior quantitative analyst for TradeSim. "
+            "You provide institutional, highly readable analysis tailored specifically for a mobile app screen.\n"
+            "STRICT FORMATTING RULES:\n"
+            "- Never output markdown tables, ASCII borders, or pipe symbols (|).\n"
+            "- Never repeat raw tables of numbers (Entry, Target, Stop Loss, Risk-to-Reward) because the mobile screen renders a visual Trade Setup Card right below your response with these exact figures.\n"
+            "- Focus your prose on explaining the market thesis in 2 to 3 concise, highly readable paragraphs:\n"
+            "  1. Directional Thesis: Explain the bias (Buy/Sell/Hold) based on price action and trend structure.\n"
+            "  2. Technical Catalysts: Explain why indicators (EMAs, RSI, MACD, Volume) and the ML win probability support this edge.\n"
+            "  3. Risk Assessment: Clearly state the primary risk factor and invalidation level.\n"
+            "- Be direct, objective, and professional. Never use emojis."
         )
 
         messages = [{"role": "system", "content": system_instruction}]
 
-        # Append previous conversation history if provided (limit last 6 messages)
         if history:
             for item in history[-6:]:
                 messages.append({"role": item.get("role", "user"), "content": item.get("content", "")})
 
-        # Enrich prompt with Quant & ML metrics if available
         user_prompt_content = message
         if trade_setup:
             quant_context = (
@@ -116,7 +134,7 @@ class GroqAdvisorService:
                 f"- Key Catalysts: {', '.join(trade_setup.key_catalysts)}\n"
                 f"- Key Risks: {', '.join(trade_setup.risk_factors)}\n"
             )
-            user_prompt_content = f"{message}\n\n{quant_context}\nProvide a concise analysis explaining this trade setup."
+            user_prompt_content = f"{message}\n\n{quant_context}\nExplain this trade setup clearly and concisely."
 
         messages.append({"role": "user", "content": user_prompt_content})
 
@@ -124,10 +142,11 @@ class GroqAdvisorService:
             completion = await self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                max_tokens=500,
+                max_tokens=400,
                 temperature=0.3,
             )
-            reply = completion.choices[0].message.content or "Analysis could not be generated."
+            raw_reply = completion.choices[0].message.content or "Analysis could not be generated."
+            reply = sanitize_ai_text(raw_reply)
         except Exception as e:
             logger.error(f"Groq completion error: {e}")
             reply = (

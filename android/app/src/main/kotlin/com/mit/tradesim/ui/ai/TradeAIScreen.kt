@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mit.tradesim.core.data.TradeSimRepository
 import com.mit.tradesim.core.model.*
+import com.mit.tradesim.ui.components.FormattedMarkdownText
 import com.mit.tradesim.ui.components.OrderPlacementSheet
 import com.mit.tradesim.ui.theme.TradingGreen
 import com.mit.tradesim.ui.theme.TradingRed
@@ -58,48 +59,28 @@ fun TradeAIScreen(
     val portfolio by repository.portfolio.collectAsState()
     val availableCash = portfolio?.cash_balance ?: 100000.0
 
-    // Chat messages state with initial greeting
-    val messages = remember {
-        mutableStateListOf(
-            ChatMessageUI(
-                sender = ChatMessageUI.SenderType.AI,
-                text = "Welcome to Trade AI. I am your quantitative algorithmic advisor powered by high-speed Groq inference and machine learning models.\n\nAsk for trade setups, dynamic Stop Loss & Target Profit levels, risk-to-reward ratios, or overall portfolio risk analysis.",
-                timestamp = System.currentTimeMillis()
-            )
-        )
-    }
-
-    // Default quick suggestion chips
-    var suggestionChips by remember {
-        mutableStateOf(
-            listOf(
-                "Analyze AAPL Setup",
-                "NVDA Buy or Sell?",
-                "TSLA Stop-Loss & Target",
-                "MSFT Swing Trade",
-                "Explain ATR Stop Loss"
-            )
-        )
-    }
+    // Persistent Chat messages & chips from Repository and Room DB
+    val messages by repository.aiChatMessages.collectAsState()
+    val suggestionChips by repository.aiSuggestionChips.collectAsState()
 
     fun sendMessage(query: String) {
         if (query.isBlank() || isLoading) return
         val userQuery = query.trim()
         inputText = ""
 
-        // Add user message
-        messages.add(
-            ChatMessageUI(
-                sender = ChatMessageUI.SenderType.USER,
-                text = userQuery,
-                timestamp = System.currentTimeMillis()
-            )
+        // Add user message to persistent repository
+        val userMsg = ChatMessageUI(
+            sender = ChatMessageUI.SenderType.USER,
+            text = userQuery,
+            timestamp = System.currentTimeMillis()
         )
+        repository.addAIChatMessage(userMsg)
 
         isLoading = true
         coroutineScope.launch {
-            // Scroll to bottom
-            listState.animateScrollToItem(messages.size - 1)
+            if (messages.isNotEmpty()) {
+                listState.animateScrollToItem(messages.size - 1)
+            }
 
             val historyPayload = messages.takeLast(6).map {
                 AIChatHistoryItem(
@@ -117,27 +98,29 @@ fun TradeAIScreen(
             isLoading = false
 
             result.onSuccess { response ->
-                messages.add(
-                    ChatMessageUI(
-                        sender = ChatMessageUI.SenderType.AI,
-                        text = response.reply,
-                        tradeSetup = response.trade_setup,
-                        timestamp = response.timestamp
-                    )
+                val aiMsg = ChatMessageUI(
+                    sender = ChatMessageUI.SenderType.AI,
+                    text = response.reply,
+                    tradeSetup = response.trade_setup,
+                    timestamp = response.timestamp
                 )
+                repository.addAIChatMessage(aiMsg)
                 if (response.suggested_chips.isNotEmpty()) {
-                    suggestionChips = response.suggested_chips
+                    repository.setAISuggestionChips(response.suggested_chips)
                 }
-                listState.animateScrollToItem(messages.size - 1)
+                if (messages.isNotEmpty()) {
+                    listState.animateScrollToItem(messages.size - 1)
+                }
             }.onFailure { error ->
-                messages.add(
-                    ChatMessageUI(
-                        sender = ChatMessageUI.SenderType.AI,
-                        text = "Unable to complete quantitative analysis. Ensure backend is running and Groq API is reachable. Error: ${error.localizedMessage ?: "Unknown error"}",
-                        timestamp = System.currentTimeMillis()
-                    )
+                val errorMsg = ChatMessageUI(
+                    sender = ChatMessageUI.SenderType.AI,
+                    text = "Unable to complete quantitative analysis. Ensure backend is running and Groq API is reachable. Error: ${error.localizedMessage ?: "Unknown error"}",
+                    timestamp = System.currentTimeMillis()
                 )
-                listState.animateScrollToItem(messages.size - 1)
+                repository.addAIChatMessage(errorMsg)
+                if (messages.isNotEmpty()) {
+                    listState.animateScrollToItem(messages.size - 1)
+                }
             }
         }
     }
@@ -205,14 +188,7 @@ fun TradeAIScreen(
 
                         IconButton(
                             onClick = {
-                                messages.clear()
-                                messages.add(
-                                    ChatMessageUI(
-                                        sender = ChatMessageUI.SenderType.AI,
-                                        text = "Conversation reset. Enter a stock symbol or ask for trading advice to begin new analysis.",
-                                        timestamp = System.currentTimeMillis()
-                                    )
-                                )
+                                repository.clearAIChatHistory()
                             }
                         ) {
                             Icon(
@@ -468,10 +444,8 @@ private fun AIMessageRow(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Text(
+                FormattedMarkdownText(
                     text = message.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }

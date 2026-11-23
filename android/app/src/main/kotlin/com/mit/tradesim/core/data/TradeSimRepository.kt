@@ -1,6 +1,7 @@
 package com.mit.tradesim.core.data
 
 import com.mit.tradesim.core.database.TradeSimDatabase
+import com.mit.tradesim.core.database.entity.AIChatEntity
 import com.mit.tradesim.core.database.entity.AccountEntity
 import com.mit.tradesim.core.database.entity.NotificationEntity
 import com.mit.tradesim.core.database.entity.OrderEntity
@@ -8,16 +9,13 @@ import com.mit.tradesim.core.database.entity.PositionEntity
 import com.mit.tradesim.core.database.entity.PriceAlertEntity
 import com.mit.tradesim.core.database.entity.QuoteEntity
 import com.mit.tradesim.core.database.entity.WatchlistEntity
-import com.mit.tradesim.core.model.AppNotification
-import com.mit.tradesim.core.model.Order
-import com.mit.tradesim.core.model.Portfolio
-import com.mit.tradesim.core.model.PriceAlert
-import com.mit.tradesim.core.model.StockQuote
+import com.mit.tradesim.core.model.*
 import com.mit.tradesim.core.network.ApiClient
 import com.mit.tradesim.core.network.StockSearchResultItem
 import com.mit.tradesim.core.network.WebSocketManager
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.serialization.json.Json
 
 val DEFAULT_WATCHLIST_SYMBOLS = listOf(
     "AAPL", "TSLA", "NVDA", "MSFT", "GOOGL", "AMZN", "META",
@@ -61,6 +59,28 @@ class TradeSimRepository(
 
     private val _serverAvailable = MutableStateFlow(false)
     val serverAvailable: StateFlow<Boolean> = _serverAvailable.asStateFlow()
+
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
+
+    private val defaultWelcomeMessage = ChatMessageUI(
+        sender = ChatMessageUI.SenderType.AI,
+        text = "Welcome to Trade AI. I am your quantitative algorithmic advisor powered by high-speed Groq inference and machine learning models.\n\nAsk for trade setups, dynamic Stop Loss & Target Profit levels, risk-to-reward ratios, or overall portfolio risk analysis.",
+        timestamp = System.currentTimeMillis()
+    )
+
+    private val _aiChatMessages = MutableStateFlow<List<ChatMessageUI>>(listOf(defaultWelcomeMessage))
+    val aiChatMessages: StateFlow<List<ChatMessageUI>> = _aiChatMessages.asStateFlow()
+
+    private val _aiSuggestionChips = MutableStateFlow<List<String>>(
+        listOf(
+            "Analyze AAPL Setup",
+            "NVDA Buy or Sell?",
+            "TSLA Stop-Loss & Target",
+            "MSFT Swing Trade",
+            "Explain ATR Stop Loss"
+        )
+    )
+    val aiSuggestionChips: StateFlow<List<String>> = _aiSuggestionChips.asStateFlow()
 
     init {
         // 1. Immediately load local Room database cache for instant offline view
@@ -128,9 +148,34 @@ class TradeSimRepository(
                 if (cachedAlerts.isNotEmpty()) {
                     _alerts.value = cachedAlerts.map { it.toDomainModel() }
                 }
+
+                val cachedChat = db.aiChatDao().getAllMessages()
+                if (cachedChat.isNotEmpty()) {
+                    _aiChatMessages.value = cachedChat.map { it.toDomainModel(json) }
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+        }
+    }
+
+    fun addAIChatMessage(message: ChatMessageUI) {
+        _aiChatMessages.update { current -> current + message }
+        scope.launch {
+            database?.aiChatDao()?.insertMessage(AIChatEntity.fromDomainModel(message, json))
+        }
+    }
+
+    fun setAISuggestionChips(chips: List<String>) {
+        if (chips.isNotEmpty()) {
+            _aiSuggestionChips.value = chips
+        }
+    }
+
+    fun clearAIChatHistory() {
+        _aiChatMessages.value = listOf(defaultWelcomeMessage)
+        scope.launch {
+            database?.aiChatDao()?.clearMessages()
         }
     }
 

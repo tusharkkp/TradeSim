@@ -22,7 +22,7 @@ class Settings(BaseSettings):
 
     # Groq AI
     GROQ_API_KEY: str = "your_groq_api_key_here"
-    GROQ_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_MODEL: str = "qwen/qwen3.8-27b"
 
     # Firebase Auth
     FIREBASE_PROJECT_ID: str = "tradesim-platform-71f"
