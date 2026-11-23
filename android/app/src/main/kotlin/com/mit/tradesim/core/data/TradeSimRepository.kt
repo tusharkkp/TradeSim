@@ -105,7 +105,8 @@ class TradeSimRepository(
                         account_id = "default",
                         cash_balance = cachedAccount?.cash_balance ?: 100000.0,
                         equity_value = cachedAccount?.equity_value ?: 0.0,
-                        total_portfolio_value = cachedAccount?.total_portfolio_value ?: 100000.0,
+                        invested_value = cachedAccount?.invested_value ?: 0.0,
+                        total_portfolio_value = cachedAccount?.total_portfolio_value ?: 0.0,
                         day_pnl = cachedAccount?.day_pnl ?: 0.0,
                         day_pnl_percent = cachedAccount?.day_pnl_percent ?: 0.0,
                         positions = cachedPositions.map { it.toDomainModel() }
@@ -175,6 +176,7 @@ class TradeSimRepository(
                     AccountEntity(
                         cash_balance = p.cash_balance,
                         equity_value = p.equity_value,
+                        invested_value = p.invested_value,
                         total_portfolio_value = p.total_portfolio_value,
                         day_pnl = p.day_pnl,
                         day_pnl_percent = p.day_pnl_percent
@@ -182,6 +184,11 @@ class TradeSimRepository(
                 )
             }
         }
+    }
+
+    suspend fun getPortfolioHistory(timeframe: String = "1D"): List<com.mit.tradesim.core.model.PortfolioHistoryPoint> {
+        val res = apiClient.getPortfolioHistory(timeframe)
+        return res.getOrDefault(emptyList())
     }
 
     suspend fun refreshOrders() {
@@ -388,15 +395,16 @@ class TradeSimRepository(
         }
 
         val newEquity = updatedPositions.sumOf { it.market_value ?: (it.shares * it.average_entry_price) }
-        val newTotal = current.cash_balance + newEquity
-        val newDayPnl = newTotal - 100000.0
-        val newDayPnlPct = (newDayPnl / 100000.0) * 100
+        val newInvested = updatedPositions.sumOf { it.shares * it.average_entry_price }
+        val newPnl = newEquity - newInvested
+        val newPnlPct = if (newInvested > 0) (newPnl / newInvested) * 100 else 0.0
 
         _portfolio.value = current.copy(
             equity_value = newEquity,
-            total_portfolio_value = newTotal,
-            day_pnl = newDayPnl,
-            day_pnl_percent = newDayPnlPct,
+            invested_value = newInvested,
+            total_portfolio_value = newEquity,
+            day_pnl = newPnl,
+            day_pnl_percent = newPnlPct,
             positions = updatedPositions
         )
     }

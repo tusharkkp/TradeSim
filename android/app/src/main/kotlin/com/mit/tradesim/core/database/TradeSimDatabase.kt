@@ -29,7 +29,7 @@ import com.mit.tradesim.core.database.entity.WatchlistEntity
         PriceAlertEntity::class,
         NotificationEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class TradeSimDatabase : RoomDatabase() {

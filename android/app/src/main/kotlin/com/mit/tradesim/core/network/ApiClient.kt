@@ -69,6 +69,24 @@ class ApiClient(
         }
     }
 
+    suspend fun getPortfolioHistory(timeframe: String = "1D"): Result<List<com.mit.tradesim.core.model.PortfolioHistoryPoint>> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("${NetworkConfig.baseUrl}/api/v1/portfolio/history?timeframe=${timeframe.uppercase()}")
+                .header("Authorization", authHeader)
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use Result.failure(IOException("HTTP ${response.code}"))
+                val body = response.body?.string() ?: return@use Result.failure(IOException("Empty body"))
+                val res = json.decodeFromString<com.mit.tradesim.core.model.PortfolioHistoryResponse>(body)
+                Result.success(res.points)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun getQuote(symbol: String): Result<StockQuote> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()

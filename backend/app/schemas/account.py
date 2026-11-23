@@ -33,7 +33,21 @@ class PortfolioSummaryResponse(BaseModel):
     account_id: uuid.UUID
     cash_balance: Decimal
     equity_value: Decimal
+    invested_value: Decimal = Decimal("0.0000")
     total_portfolio_value: Decimal
     day_pnl: Decimal
     day_pnl_percent: Decimal
     positions: List[PositionResponse]
+
+
+class PortfolioHistoryPoint(BaseModel):
+    timestamp: int
+    equity_value: Decimal
+    invested_value: Decimal
+    pnl: Decimal
+    pnl_percent: Decimal
+
+
+class PortfolioHistoryResponse(BaseModel):
+    timeframe: str
+    points: List[PortfolioHistoryPoint]
