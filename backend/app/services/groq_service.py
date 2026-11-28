@@ -9,11 +9,14 @@ from app.services.quant_engine import generate_trade_setup, TICKER_NAMES
 
 logger = logging.getLogger(__name__)
 
-# Known ticker symbols to detect in user messages
-POPULAR_TICKERS = [
-    "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "TSLA", "META",
-    "NFLX", "AMD", "INTC", "SPY", "QQQ"
-]
+# Extended dictionary of tickers and company names recognized by Trade AI
+POPULAR_TICKERS = {
+    "AAPL", "MSFT", "GOOGL", "GOOG", "AMZN", "NVDA", "TSLA", "META",
+    "NFLX", "AMD", "INTC", "COIN", "SPY", "QQQ", "JPM", "DIS", "BA",
+    "UBER", "PYPL", "BABA", "ORCL", "PLTR", "CRM", "WMT", "V", "MA",
+    "COST", "NKE", "SBUX", "ADBE", "SPOT", "SNAP", "IBM", "QCOM",
+    "CSCO", "TXN", "AVGO", "RIVN", "ARM", "CRWD", "PANW", "SMCI"
+}
 
 NAME_TO_TICKER = {
     "apple": "AAPL",
@@ -28,25 +31,70 @@ NAME_TO_TICKER = {
     "netflix": "NFLX",
     "amd": "AMD",
     "intel": "INTC",
+    "coinbase": "COIN",
+    "palantir": "PLTR",
+    "alibaba": "BABA",
+    "uber": "UBER",
+    "disney": "DIS",
+    "boeing": "BA",
+    "oracle": "ORCL",
+    "paypal": "PYPL",
+    "walmart": "WMT",
+    "visa": "V",
+    "mastercard": "MA",
+    "costco": "COST",
+    "nike": "NKE",
+    "starbucks": "SBUX",
+    "adobe": "ADBE",
+    "spotify": "SPOT",
+    "snap": "SNAP",
+    "snapchat": "SNAP",
+    "qualcomm": "QCOM",
+    "broadcom": "AVGO",
+    "rivian": "RIVN",
+    "crowdstrike": "CRWD",
+    "salesforce": "CRM",
+    "supermicro": "SMCI",
+    "cisco": "CSCO",
+}
+
+# Stopwords that should never be mistaken for a stock ticker even if capitalized
+STOPWORDS = {
+    "AI", "CAN", "WHAT", "HOW", "WHY", "WHEN", "WHERE", "WHO", "WHICH",
+    "IS", "ARE", "WAS", "WERE", "DO", "DOES", "DID", "WILL", "WOULD",
+    "BUY", "SELL", "HOLD", "STOP", "LOSS", "RISK", "TRADE", "TRADING",
+    "STOCK", "STOCKS", "SHARE", "SHARES", "MARKET", "PORTFOLIO", "ORDER",
+    "ORDERS", "PROFIT", "PNL", "CASH", "CALL", "PUT", "AND", "THE", "FOR",
+    "WITH", "FROM", "ABOUT", "TODAY", "YESTERDAY", "TOMORROW", "NEW", "GOOD",
+    "BEST", "BAD", "GREAT", "MY", "ME", "YOU", "YOUR", "IT", "ITS", "THIS",
+    "THAT", "NOT", "YES", "NO", "HI", "HELLO", "HEY", "THANKS", "THANK"
 }
 
 
 def extract_symbol_from_text(text: str) -> Optional[str]:
     """
-    Extracts stock ticker symbol from query if present.
+    Extracts stock ticker symbol from query only if explicitly present.
+    Ignores common English keywords, trading terms, and stopwords.
     """
-    clean_text = text.upper()
-    # Check for direct ticker matches ($AAPL or AAPL)
-    words = re.findall(r"\b[A-Z]{2,5}\b", clean_text)
-    for word in words:
-        if word in POPULAR_TICKERS:
-            return word
+    # 1. Check for explicit cash tag, e.g. $AAPL, $NVDA, $TSLA
+    cash_tags = re.findall(r"\$([A-Za-z]{1,5})\b", text)
+    for tag in cash_tags:
+        upper_tag = tag.upper()
+        if upper_tag not in STOPWORDS:
+            return upper_tag
 
-    # Check for company names
+    # 2. Check for company name match (whole word, case-insensitive)
     lower_text = text.lower()
     for name, ticker in NAME_TO_TICKER.items():
-        if re.search(rf"\b{name}\b", lower_text):
+        if re.search(rf"\b{re.escape(name)}\b", lower_text):
             return ticker
+
+    # 3. Check for standalone ticker symbol from our catalog
+    clean_text = text.upper()
+    words = re.findall(r"\b[A-Za-z]{2,5}\b", clean_text)
+    for word in words:
+        if word in POPULAR_TICKERS and word not in STOPWORDS:
+            return word
 
     return None
 
@@ -89,27 +137,39 @@ class GroqAdvisorService:
             try:
                 trade_setup = await asyncio.to_thread(generate_trade_setup, target_symbol)
             except Exception as e:
-                logger.error(f"Quant engine error for {target_symbol}: {e}")
+                logger.error(f"Quant & ML engine error for {target_symbol}: {e}")
 
-        # Construct messages payload for Groq
-        system_instruction = (
-            "You are Trade AI, an algorithmic trading advisor and senior quantitative analyst for TradeSim. "
-            "You provide institutional, highly readable analysis tailored specifically for a mobile app screen.\n"
-            "FORMATTING GUIDELINES:\n"
-            "1. Decision Table: Always start with a concise Executive Decision Table comparing key factors for instant understanding, for example:\n"
-            "   | Factor | Status | Strategic Takeaway |\n"
-            "   |---|---|---|\n"
-            "   | Trend Structure | Bullish | Above 200 EMA support |\n"
-            "   | Momentum (RSI) | Neutral-Bullish | RSI 52 healthy room for upside |\n"
-            "   | MACD Alignment | Bullish | Positive histogram expansion |\n"
-            "   | Volume Bias | Institutional | Above average 20-day volume |\n"
-            "   | ML Probability | Favorable | 65% directional win rate |\n"
-            "   CRITICAL: Never put asterisks (**) inside table cells or headers.\n"
-            "2. Tactical Game Plan: 2-3 concise sentences explaining the entry trigger and profit-taking strategy.\n"
-            "3. Portfolio Tailoring: If user portfolio context is present, recommend specific position sizing or share count based on their available cash balance and risk parameters.\n"
-            "4. Invalidation & Risk: 1 sentence on the exact failure level and key risks.\n"
-            "5. Be direct, objective, and professional. Never use emojis. Complete all sentences fully."
-        )
+        # Construct system instruction based on whether a stock was queried
+        if trade_setup:
+            system_instruction = (
+                "You are Trade AI, an algorithmic trading advisor and senior quantitative analyst for TradeSim. "
+                "You provide institutional, highly readable analysis tailored specifically for a mobile app screen.\n"
+                "FORMATTING GUIDELINES:\n"
+                "1. Decision Table: Always start with a concise Executive Decision Table comparing key factors for instant understanding, for example:\n"
+                "   | Factor | Status | Strategic Takeaway |\n"
+                "   |---|---|---|\n"
+                "   | Trend Structure | Bullish | Above 200 EMA support |\n"
+                "   | Momentum (RSI) | Neutral-Bullish | RSI 52 healthy room for upside |\n"
+                "   | MACD Alignment | Bullish | Positive histogram expansion |\n"
+                "   | Volume Bias | Institutional | Above average 20-day volume |\n"
+                f"   | Random Forest ML | {'Favorable' if trade_setup.action == 'BUY' else ('Caution' if trade_setup.action == 'SELL' else 'Neutral')} | {trade_setup.ml_win_probability}% directional win rate |\n"
+                "   CRITICAL: Never put asterisks (**) inside table cells or headers.\n"
+                "2. Tactical Game Plan: 2-3 concise sentences explaining the entry trigger, stop loss, and profit target strategy.\n"
+                "3. Portfolio Tailoring: If user portfolio context is present, recommend specific position sizing or share count based on their available cash balance and risk parameters.\n"
+                "4. Invalidation & Risk: 1 sentence on the exact failure level and key risks.\n"
+                "5. Be direct, objective, and professional. Never use emojis. Complete all sentences fully."
+            )
+        else:
+            system_instruction = (
+                "You are Trade AI, an intelligent trading copilot, financial educator, and quantitative mentor for TradeSim. "
+                "You provide clear, objective, and institutional insights tailored for a mobile app screen.\n"
+                "GUIDELINES:\n"
+                "1. Answer the user's trading concept, risk management, financial theory, or portfolio question directly, thoroughly, and professionally.\n"
+                "2. If the user asks about their portfolio, evaluate their current holdings, cash reserve, asset diversification, and risk posture based on their portfolio context.\n"
+                "3. Use structured bullet points, clear concise paragraphs, or bold sub-headings for readability on a mobile display.\n"
+                "4. Do NOT output a stock decision table or fake trade setup when no specific stock ticker is being analyzed.\n"
+                "5. Never use emojis. Maintain an institutional, professional tone."
+            )
 
         messages = [{"role": "system", "content": system_instruction}]
 
