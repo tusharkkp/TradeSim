@@ -42,6 +42,7 @@ enum class TradeSimTab(val title: String) {
     PORTFOLIO("Portfolio")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TradeSimNavApp(
     isDarkMode: Boolean = true,
@@ -76,13 +77,16 @@ fun TradeSimNavApp(
             onBack = { activeDetailSymbol = null }
         )
     } else {
+        val isImeVisible = WindowInsets.isImeVisible
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                TradeSimBottomBar(
-                    currentTab = currentTab,
-                    onTabSelected = { currentTab = it }
-                )
+                if (currentTab != TradeSimTab.TRADE_AI || !isImeVisible) {
+                    TradeSimBottomBar(
+                        currentTab = currentTab,
+                        onTabSelected = { currentTab = it }
+                    )
+                }
             }
         ) { padding ->
             Crossfade(

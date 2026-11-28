@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TradeAIScreen(
     repository: TradeSimRepository,
@@ -178,7 +178,15 @@ fun TradeAIScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
+    // Automatically scroll to bottom when keyboard opens or message arrives
+    val isImeVisible = WindowInsets.isImeVisible
+    LaunchedEffect(isImeVisible) {
+        if (isImeVisible && messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -247,17 +255,70 @@ fun TradeAIScreen(
                 }
             )
         },
-        modifier = modifier.fillMaxSize(),
-        bottomBar = {
-            Column(
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = WindowInsets.statusBars
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding())
+                .consumeWindowInsets(WindowInsets.statusBars)
+                .imePadding()
+        ) {
+            LazyColumn(
+                state = listState,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .imePadding()
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = 8.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Quick Suggestion Chips Carousel
+                // Initial Warning Disclaimer Banner (Visible on new chat until first prompt is sent)
+                if (isFirstPromptPending) {
+                    item(key = "initial_disclaimer_card") {
+                        DisclaimerBannerCard()
+                    }
+                }
+
+                items(messages, key = { it.id }) { msg ->
+                    if (msg.sender == ChatMessageUI.SenderType.USER) {
+                        UserMessageRow(msg)
+                    } else {
+                        AIMessageRow(
+                            message = msg,
+                            onTradeClick = { setup ->
+                                val syntheticQuote = StockQuote(
+                                    symbol = setup.symbol,
+                                    price = setup.current_price,
+                                    change = 0.0,
+                                    change_percent = 0.0
+                                )
+                                sheetQuote = syntheticQuote
+                                sheetSide = if (setup.action == "SELL") "SELL" else "BUY"
+                            },
+                            onStockClick = onStockClick
+                        )
+                    }
+                }
+
+                if (isLoading) {
+                    item {
+                        LoadingThinkingIndicator()
+                    }
+                }
+            }
+
+            // Quick Suggestion Chips Carousel
+            if (suggestionChips.isNotEmpty()) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(suggestionChips) { chipText ->
@@ -279,10 +340,14 @@ fun TradeAIScreen(
                         }
                     }
                 }
-
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+            }
 
-                // Input Bar
+            // Input Bar Docked cleanly at the bottom
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 4.dp
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -331,54 +396,6 @@ fun TradeAIScreen(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                }
-            }
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = 8.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Initial Warning Disclaimer Banner (Visible on new chat until first prompt is sent)
-            if (isFirstPromptPending) {
-                item(key = "initial_disclaimer_card") {
-                    DisclaimerBannerCard()
-                }
-            }
-
-            items(messages, key = { it.id }) { msg ->
-                if (msg.sender == ChatMessageUI.SenderType.USER) {
-                    UserMessageRow(msg)
-                } else {
-                    AIMessageRow(
-                        message = msg,
-                        onTradeClick = { setup ->
-                            val syntheticQuote = StockQuote(
-                                symbol = setup.symbol,
-                                price = setup.current_price,
-                                change = 0.0,
-                                change_percent = 0.0
-                            )
-                            sheetQuote = syntheticQuote
-                            sheetSide = if (setup.action == "SELL") "SELL" else "BUY"
-                        },
-                        onStockClick = onStockClick
-                    )
-                }
-            }
-
-            if (isLoading) {
-                item {
-                    LoadingThinkingIndicator()
                 }
             }
         }

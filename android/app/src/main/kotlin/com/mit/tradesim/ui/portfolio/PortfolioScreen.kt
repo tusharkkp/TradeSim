@@ -83,7 +83,7 @@ fun PortfolioScreen(
     val isPositive = dayPnl >= 0
     val totalNetWorth = cash + equity
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -373,7 +373,7 @@ fun PortfolioScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Total Net Worth (Cash + Stocks)",
+                            text = "Total Net Worth",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
