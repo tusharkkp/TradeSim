@@ -75,10 +75,47 @@ async def create_price_alert(
             )
             db.add(notif)
 
+            # Dispatch Real-Time Push Notification via Firebase Cloud Messaging (FCM)
+            try:
+                from app.services.fcm_service import send_fcm_price_alert
+                send_fcm_price_alert(
+                    symbol=symbol,
+                    condition=alert.condition,
+                    target_price=alert.target_price,
+                    current_price=curr_price
+                )
+            except Exception:
+                pass
+
     db.add(alert)
     await db.commit()
     await db.refresh(alert)
     return alert
+
+
+@router.post("/test-fcm")
+async def trigger_test_fcm_price_alert(
+    symbol: str = "AAPL",
+    target_price: Decimal = Decimal("240.00"),
+    current_price: Decimal = Decimal("241.50"),
+    condition: str = "ABOVE",
+):
+    """
+    Test endpoint to dispatch an immediate real-time price alert push notification via FCM.
+    """
+    from app.services.fcm_service import send_fcm_price_alert
+    message_id = send_fcm_price_alert(
+        symbol=symbol,
+        condition=condition,
+        target_price=target_price,
+        current_price=current_price
+    )
+    return {
+        "status": "success" if message_id else "fallback",
+        "symbol": symbol,
+        "message_id": message_id,
+        "detail": f"Price alert notification dispatched for {symbol}."
+    }
 
 
 @router.delete("/{alert_id}")

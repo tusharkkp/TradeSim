@@ -25,6 +25,16 @@ class MainActivity : ComponentActivity() {
         // Initialize Firebase Auth Manager with persistent context
         com.mit.tradesim.core.auth.AuthManager.init(applicationContext)
 
+        // Initialize Firebase Cloud Messaging for Real-Time Price Alerts
+        com.mit.tradesim.core.notifications.TradeSimFirebaseMessagingService.initialize(applicationContext)
+
+        // Request POST_NOTIFICATIONS permission on Android 13+ (API 33+)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+            }
+        }
+
         enableEdgeToEdge()
         setContent {
             var isDarkMode by rememberSaveable { mutableStateOf(true) }

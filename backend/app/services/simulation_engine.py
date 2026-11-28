@@ -526,6 +526,18 @@ class SimulationEngine:
                 )
                 session.add(notif)
 
+                # Dispatch Real-Time Push Notification via Firebase Cloud Messaging (FCM)
+                try:
+                    from app.services.fcm_service import send_fcm_price_alert
+                    send_fcm_price_alert(
+                        symbol=symbol,
+                        condition=alert.condition,
+                        target_price=alert.target_price,
+                        current_price=current_price
+                    )
+                except Exception:
+                    pass
+
         # 2. Evaluate Pending Limit & Stop-Loss Orders
         order_stmt = select(Order).where(
             Order.symbol == symbol,
