@@ -74,17 +74,24 @@ fun HomeScreen(
     // Calculations
     val cash = portfolio?.cash_balance ?: 100000.0
     val equity = portfolio?.equity_value ?: 0.0
-    val totalPortfolioValue = cash + equity
+    val invested = portfolio?.invested_value ?: 0.0
+    val totalNetWorth = cash + equity
     val dayPnl = portfolio?.day_pnl ?: 0.0
     val dayPnlPct = portfolio?.day_pnl_percent ?: 0.0
     val isPositiveDay = dayPnl >= 0
 
-    // Filter stocks for Market Overview
+    // Filter stocks for Market Overview - strictly positive for Gainers, strictly negative for Losers
     val allQuotes = remember(quotes) { quotes.values.toList() }
     val filteredQuotes = remember(allQuotes, selectedMarketFilter) {
         when (selectedMarketFilter) {
-            "Top Gainers" -> allQuotes.sortedByDescending { it.change_percent }.take(6)
-            "Top Losers" -> allQuotes.sortedBy { it.change_percent }.take(6)
+            "Top Gainers" -> allQuotes
+                .filter { it.change_percent > 0.0 }
+                .sortedByDescending { it.change_percent }
+                .take(6)
+            "Top Losers" -> allQuotes
+                .filter { it.change_percent < 0.0 }
+                .sortedBy { it.change_percent }
+                .take(6)
             else -> allQuotes.take(6) // Popular
         }
     }
@@ -195,10 +202,13 @@ fun HomeScreen(
                 }
             }
 
-            // 2. Total Portfolio Value Card with Area Glow
+            // 2. Stock Holdings Value Card with Area Glow
             item {
                 PortfolioValueCard(
-                    totalValue = totalPortfolioValue,
+                    stockHoldingsValue = equity,
+                    investedValue = invested,
+                    totalNetWorth = totalNetWorth,
+                    availableCash = cash,
                     dayPnl = dayPnl,
                     dayPnlPct = dayPnlPct,
                     isPositive = isPositiveDay,
@@ -278,11 +288,40 @@ fun HomeScreen(
             }
 
             // Stock Items for Market Overview
-            items(filteredQuotes, key = { it.symbol }) { quote ->
-                StockRowItem(
-                    quote = quote,
-                    onClick = { onStockClick(quote.symbol) }
-                )
+            if (filteredQuotes.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = when (selectedMarketFilter) {
+                                    "Top Gainers" -> "No stocks with positive gains right now"
+                                    "Top Losers" -> "No stocks with negative loss right now"
+                                    else -> "No stocks available"
+                                },
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(filteredQuotes, key = { it.symbol }) { quote ->
+                    StockRowItem(
+                        quote = quote,
+                        onClick = { onStockClick(quote.symbol) }
+                    )
+                }
             }
 
             // 5. "Smarter with Trade AI" Promo Banner
@@ -356,6 +395,19 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
+                            Text("Stock Holdings Value", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            Text(
+                                String.format(Locale.US, "$%,.2f", equity),
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text("Available Cash", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                             Text(
                                 String.format(Locale.US, "$%,.2f", cash),
@@ -371,7 +423,7 @@ fun HomeScreen(
                         ) {
                             Text("Total Net Worth", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                             Text(
-                                String.format(Locale.US, "$%,.2f", totalPortfolioValue),
+                                String.format(Locale.US, "$%,.2f", totalNetWorth),
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 13.sp,
@@ -522,7 +574,10 @@ private fun ThemeToggleSwitch(
 
 @Composable
 private fun PortfolioValueCard(
-    totalValue: Double,
+    stockHoldingsValue: Double,
+    investedValue: Double,
+    totalNetWorth: Double,
+    availableCash: Double,
     dayPnl: Double,
     dayPnlPct: Double,
     isPositive: Boolean,
@@ -553,8 +608,9 @@ private fun PortfolioValueCard(
                     modifier = Modifier.clickable { onToggleBalanceHide() }
                 ) {
                     Text(
-                        text = "Total Portfolio Value",
+                        text = "Stock Holdings Value",
                         fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -589,9 +645,9 @@ private fun PortfolioValueCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Large Balance
+            // Large Balance - Stock Holdings Value (Current Valuation of Purchased Stocks)
             Text(
-                text = if (isBalanceHidden) "$ ••••••" else String.format(Locale.US, "$%,.2f", totalValue),
+                text = if (isBalanceHidden) "$ ••••••" else String.format(Locale.US, "$%,.2f", stockHoldingsValue),
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = FontFamily.SansSerif,
@@ -602,25 +658,75 @@ private fun PortfolioValueCard(
             Spacer(modifier = Modifier.height(4.dp))
 
             // Day Return Chip
+            val pnlColor = if (isPositive) NeonMintGreen else TradingRed
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (isPositive) "▲" else "▼",
                     fontSize = 11.sp,
-                    color = if (isPositive) NeonMintGreen else TradingRed
+                    color = pnlColor
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = String.format(
                         Locale.US,
-                        "%+.2f%% (%+,.2f)",
+                        "%+.2f%% (%+,.2f) Returns",
                         dayPnlPct,
                         dayPnl
                     ),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
-                    color = if (isPositive) NeonMintGreen else TradingRed
+                    color = pnlColor
                 )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Mini statistics bar: Invested valuation of purchased stocks, Cash, and Net Worth
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Invested Cost", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = if (isBalanceHidden) "••••" else String.format(Locale.US, "$%,.2f", investedValue),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Available Cash", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = if (isBalanceHidden) "••••" else String.format(Locale.US, "$%,.2f", availableCash),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("Total Net Worth", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = if (isBalanceHidden) "••••" else String.format(Locale.US, "$%,.2f", totalNetWorth),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = NeonMintGreen
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))

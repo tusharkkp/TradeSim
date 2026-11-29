@@ -104,8 +104,10 @@ async def get_market_screener(category: str = "ALL"):
         )
 
     if cat == "GAINERS":
+        quotes = [q for q in quotes if q.change_percent > Decimal("0.00")]
         quotes.sort(key=lambda q: q.change_percent, reverse=True)
     elif cat == "LOSERS":
+        quotes = [q for q in quotes if q.change_percent < Decimal("0.00")]
         quotes.sort(key=lambda q: q.change_percent)
     elif cat == "ACTIVE":
         quotes.sort(key=lambda q: q.volume or 0, reverse=True)

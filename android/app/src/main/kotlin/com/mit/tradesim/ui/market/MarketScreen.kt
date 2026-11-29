@@ -339,15 +339,19 @@ fun MarketScreen(
                     }
 
                     when (selectedCategory) {
-                        "GAINERS" -> baseList.sortedByDescending { (sym, _) -> quotes[sym]?.change_percent ?: 0.0 }
-                        "LOSERS" -> baseList.sortedBy { (sym, _) -> quotes[sym]?.change_percent ?: 0.0 }
+                        "GAINERS" -> baseList
+                            .filter { (sym, _) -> (quotes[sym]?.change_percent ?: 0.0) > 0.0 }
+                            .sortedByDescending { (sym, _) -> quotes[sym]?.change_percent ?: 0.0 }
+                        "LOSERS" -> baseList
+                            .filter { (sym, _) -> (quotes[sym]?.change_percent ?: 0.0) < 0.0 }
+                            .sortedBy { (sym, _) -> quotes[sym]?.change_percent ?: 0.0 }
                         "ACTIVE" -> baseList.sortedByDescending { (sym, _) -> quotes[sym]?.volume ?: 0 }
                         else -> baseList
                     }
                 }
             }
 
-            if (selectedCategory == "WATCHLIST" && searchQuery.isEmpty() && displayItems.isEmpty()) {
+            if (displayItems.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -355,25 +359,48 @@ fun MarketScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            Icons.Default.StarBorder,
-                            contentDescription = null,
-                            tint = Color(0xFFFFD700),
-                            modifier = Modifier.size(56.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Your Watchlist is Empty",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Tap the star icon on any stock card to add it to your personal watchlist for fast access.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
+                        if (selectedCategory == "WATCHLIST" && searchQuery.isEmpty()) {
+                            Icon(
+                                Icons.Default.StarBorder,
+                                contentDescription = null,
+                                tint = Color(0xFFFFD700),
+                                modifier = Modifier.size(56.dp)
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = "Your Watchlist is Empty",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Tap the star icon on any stock card to add it to your personal watchlist for fast access.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        } else {
+                            Text(
+                                text = when (selectedCategory) {
+                                    "GAINERS" -> "No Gainers Available"
+                                    "LOSERS" -> "No Losers Available"
+                                    else -> "No stocks found"
+                                },
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = when (selectedCategory) {
+                                    "GAINERS" -> "There are currently no stocks with positive price movement."
+                                    "LOSERS" -> "There are currently no stocks with negative price movement."
+                                    else -> "Try adjusting your search query or filter."
+                                },
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             } else {
