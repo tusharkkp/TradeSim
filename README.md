@@ -9,10 +9,6 @@
 <br />
 
 <!-- Project & Community Badges -->
-[![GitHub Stars](https://img.shields.io/github/stars/tusharkkp/TradeSim?style=for-the-badge&logo=github&color=00E676)](https://github.com/tusharkkp/TradeSim/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/tusharkkp/TradeSim?style=for-the-badge&logo=git&color=1E88E5)](https://github.com/tusharkkp/TradeSim/network/members)
-[![GitHub Issues](https://img.shields.io/github/issues/tusharkkp/TradeSim?style=for-the-badge&color=FF9800)](https://github.com/tusharkkp/TradeSim/issues)
-[![License: MIT](https://img.shields.io/badge/License-MIT-00E676?style=for-the-badge)](LICENSE)
 
 <!-- Tech Stack Badges -->
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
@@ -678,6 +674,5 @@ Built with precision by **Tushar Kaldate**
 [![GitHub](https://img.shields.io/badge/GitHub-tusharkkp-181717?style=for-the-badge&logo=github)](https://github.com/tusharkkp)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Tushar_Kaldate-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/tushar-kaldate-2b5276262/)
 
-*If you find TradeSim helpful for learning quantitative systems, Kotlin Jetpack Compose, or FastAPI real-time architecture, consider giving the repository a star!*
 
 </div>
