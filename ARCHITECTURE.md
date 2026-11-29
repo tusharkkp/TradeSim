@@ -252,7 +252,7 @@ flowchart TD
 
 ---
 
-### 3.5 ![alt text](<WhatsApp Image 2026-11-29 at 12.43.34 AM.jpeg>) Records (ADR) & Trade-Off Analysis
+### 3.5  Records (ADR) & Trade-Off Analysis
 
 #### ADR-01: Asynchronous Modular Monolith vs. Distributed Microservices
 
