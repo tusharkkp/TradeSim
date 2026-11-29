@@ -45,6 +45,7 @@ def _fetch_fast_info_sync(symbol: str) -> Optional[Dict[str, Any]]:
             "change_percent": f"{change_pct:+.2f}",
             "volume": str(volume),
             "timestamp": str(int(time.time() * 1000)),
+            "prev_close": f"{prev_close:.2f}",
         }
     except Exception as e:
         logger.debug(f"yfinance quote fetch failed for {symbol}: {e}")
@@ -74,6 +75,13 @@ async def get_real_quote(symbol: str, force_refresh: bool = False) -> Dict[str, 
     fresh_quote = await asyncio.to_thread(_fetch_fast_info_sync, symbol)
     if fresh_quote:
         await set_quote(symbol, fresh_quote)
+        try:
+            from app.services.mock_market import mock_market_worker
+            p = float(fresh_quote["price"])
+            pc = float(fresh_quote.get("prev_close", p))
+            mock_market_worker.update_price(symbol, p, pc)
+        except Exception:
+            pass
         return fresh_quote
 
     # Fallback to existing cached quote if available
@@ -137,6 +145,8 @@ async def get_real_candles(symbol: str, timeframe: str = "1D") -> List[CandleIte
     tf = timeframe.upper()
     cache_key = f"tradesim:candles:{symbol}:{tf}"
 
+    candles: List[CandleItem] = []
+
     # 1. Try Redis cache
     try:
         redis_client = await get_redis()
@@ -144,22 +154,46 @@ async def get_real_candles(symbol: str, timeframe: str = "1D") -> List[CandleIte
             cached_json = await redis_client.get(cache_key)
             if cached_json:
                 data = json.loads(cached_json)
-                return [CandleItem(**item) for item in data]
+                candles = [CandleItem(**item) for item in data]
     except Exception:
         pass
 
     # 2. Fetch real historical candles
-    candles = await asyncio.to_thread(_fetch_candles_sync, symbol, tf)
+    if not candles:
+        candles = await asyncio.to_thread(_fetch_candles_sync, symbol, tf)
+        if candles and len(candles) > 0:
+            try:
+                redis_client = await get_redis()
+                if redis_client:
+                    serialized = json.dumps([c.model_dump() for c in candles])
+                    await redis_client.set(cache_key, serialized, ex=600)
+            except Exception:
+                pass
 
-    # If successfully fetched, cache in Redis for 10 minutes (600s)
+    # If candles are present, synchronize mock market worker with the last candle close!
     if candles and len(candles) > 0:
         try:
-            redis_client = await get_redis()
-            if redis_client:
-                serialized = json.dumps([c.model_dump() for c in candles])
-                await redis_client.set(cache_key, serialized, ex=600)
-        except Exception:
-            pass
+            from app.services.mock_market import mock_market_worker
+            from app.core.redis import publish_tick
+            last_close = float(candles[-1].close)
+            first_open = float(candles[0].open)
+            mock_market_worker.update_price(symbol, last_close, first_open)
+
+            now_ms = str(int(time.time() * 1000))
+            diff = last_close - first_open
+            diff_pct = (diff / first_open) * 100 if first_open > 0 else 0.0
+            payload = {
+                "symbol": symbol,
+                "price": f"{last_close:.2f}",
+                "change": f"{diff:+.2f}",
+                "change_percent": f"{diff_pct:+.2f}",
+                "volume": str(candles[-1].volume or 1000000),
+                "timestamp": now_ms,
+            }
+            await set_quote(symbol, payload)
+            await publish_tick(symbol, payload)
+        except Exception as sync_err:
+            logger.debug(f"Candle sync non-critical: {sync_err}")
         return candles
 
     # 3. Fallback: If yfinance has no data (e.g. unknown symbol), generate a smooth curve around real current price

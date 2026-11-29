@@ -9,28 +9,28 @@ logger = logging.getLogger("tradesim.mock_market")
 
 # Current real-world baseline prices
 MOCK_BASE_PRICES: Dict[str, float] = {
-    "AAPL": 342.56,
-    "TSLA": 345.82,
-    "NVDA": 125.53,
-    "MSFT": 484.52,
-    "GOOGL": 265.29,
-    "AMZN": 246.82,
-    "META": 560.84,
-    "NFLX": 56.73,
-    "AMD": 424.39,
-    "INTC": 51.28,
-    "COIN": 224.80,
+    "AAPL": 242.80,
+    "TSLA": 400.36,
+    "NVDA": 138.25,
+    "MSFT": 425.60,
+    "GOOGL": 192.50,
+    "AMZN": 215.30,
+    "META": 640.20,
+    "NFLX": 910.50,
+    "AMD": 139.20,
+    "INTC": 24.50,
+    "COIN": 315.80,
     "SPY": 595.20,
     "QQQ": 518.40,
     "JPM": 248.60,
     "DIS": 114.40,
-    "BA": 182.90,
-    "UBER": 78.50,
+    "BA": 155.90,
+    "UBER": 74.50,
     "PYPL": 84.30,
     "BABA": 86.80,
     "ORCL": 188.20,
-    "PLTR": 143.49,
-    "CRM": 326.70,
+    "PLTR": 65.40,
+    "CRM": 330.70,
     "WMT": 92.90,
     "V": 312.50,
     "MA": 518.20,
@@ -40,19 +40,19 @@ MOCK_BASE_PRICES: Dict[str, float] = {
     "XOM": 118.50,
     "NKE": 78.80,
     "SBUX": 98.40,
-    "ADBE": 544.60,
+    "ADBE": 515.60,
     "SPOT": 462.80,
     "SNAP": 12.60,
     "IBM": 234.50,
-    "QCOM": 174.30,
+    "QCOM": 164.30,
     "CSCO": 58.80,
-    "TXN": 214.20,
+    "TXN": 204.20,
     "AVGO": 185.00,
     "RIVN": 11.80,
-    "ARM": 152.50,
+    "ARM": 142.50,
     "CRWD": 368.00,
     "PANW": 388.50,
-    "SMCI": 42.00,
+    "SMCI": 34.00,
 }
 
 
@@ -72,14 +72,25 @@ class MockMarketWorker:
         self.prices: Dict[str, float] = {s: p for s, p in MOCK_BASE_PRICES.items()}
         self.base_prices: Dict[str, float] = {s: p for s, p in MOCK_BASE_PRICES.items()}
 
+    def update_price(self, symbol: str, price: float, prev_close: float = None):
+        """Synchronizes mock market worker baseline to real candle close or quote."""
+        symbol = symbol.upper().strip()
+        if price > 0:
+            self.prices[symbol] = round(price, 2)
+            if prev_close and prev_close > 0:
+                self.base_prices[symbol] = round(prev_close, 2)
+            elif symbol not in self.base_prices or self.base_prices[symbol] <= 0:
+                self.base_prices[symbol] = round(price, 2)
+            logger.info(f"Synchronized {symbol} baseline price to ${self.prices[symbol]:.2f} (base: ${self.base_prices[symbol]:.2f})")
+
     async def register_symbol(self, symbol: str) -> float:
-        symbol = symbol.upper()
+        symbol = symbol.upper().strip()
         if symbol not in self.prices:
             from app.services.real_market import get_real_quote
             real_q = await get_real_quote(symbol)
             base = float(real_q.get("price", 100.0))
-            self.base_prices[symbol] = base
-            self.prices[symbol] = base
+            prev_c = float(real_q.get("prev_close", base))
+            self.update_price(symbol, base, prev_c)
         return self.prices[symbol]
 
     async def start(self):

@@ -82,11 +82,20 @@ fun InteractiveCandleChart(
                 val dateStr = remember(c.timestamp) {
                     SimpleDateFormat("MMM dd, HH:mm", Locale.US).format(Date(c.timestamp * 1000))
                 }
-                Text(
-                    text = dateStr,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    val label = if (selectedIndex != null) "Selected Candle" else "Latest Candle Close"
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selectedIndex != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = dateStr,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
